@@ -1,0 +1,27 @@
+# secrets
+.env
+# donnees (telechargees par les scripts, jamais versionnees)
+data/raw/*
+data/processed/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+data_test/
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+# notebooks : sorties
+.ipynb_checkpoints/
+# OS / editeurs
+.DS_Store
+Thumbs.db
+.vscode/
+# modeles et sorties lourdes
+outputs/
+*.pkl
+*.joblib
+data/dashboard/*
+!data/dashboard/.gitkeep

@@ -1,0 +1,57 @@
+# Series FRED telechargees par srt_ml.data_fred
+# Une ligne par serie : id FRED -> description.
+# optional: true = la serie peut ne pas exister (on note son absence sans erreur).
+# Pour ajouter une serie, ajouter une ligne ici, rien a changer dans le code.
+
+groups:
+
+  # Taux de pertes nettes (charge-off rate), trimestriel, annualise, en %.
+  # S = corrige des variations saisonnieres (SA).
+  losses_by_size:
+    CORALACBS: "Charge-off rate, all loans, all commercial banks (SA)"
+    CORALT100S: "Charge-off rate, all loans, 100 largest banks (SA)"
+    CORALOBS: "Charge-off rate, all loans, banks not among the 100 largest (SA)"
+
+  losses_by_type_small:
+    CORSREOBS: "Charge-off rate, real estate loans, outside top 100 (SA)"
+    CORCREXFOBS: "Charge-off rate, CRE loans excl. farmland, outside top 100 (SA)"
+    CORSFRMOBS: "Charge-off rate, single-family residential mortgages, outside top 100 (SA)"
+    CORBLOBS: "Charge-off rate, business (C&I) loans, outside top 100 (SA)"
+    CORCOBS: "Charge-off rate, consumer loans, outside top 100 (SA)"
+    CORCCOBS: "Charge-off rate, credit cards, outside top 100 (SA)"
+
+  delinquency:
+    DRALACBS: "Delinquency rate, all loans, all commercial banks (SA)"
+    DRALT100S: "Delinquency rate, all loans, 100 largest banks (SA)"
+    DRALOBS: "Delinquency rate, all loans, outside top 100 (SA)"
+
+  # Versions non corrigees des variations saisonnieres (NSA), pour comparer
+  # notre panel FDIC agrege a la Fed (brique 3). Noms a confirmer : optionnelles.
+  losses_nsa:
+    optional: true
+    CORALACBN: "Charge-off rate, all loans, all commercial banks (NSA)"
+    CORALT100N: "Charge-off rate, all loans, 100 largest banks (NSA)"
+    CORALOBN: "Charge-off rate, all loans, outside top 100 (NSA)"
+
+  macro_national:
+    UNRATE: "US unemployment rate, monthly, %"
+    FEDFUNDS: "Effective federal funds rate, monthly, %"
+    GS2: "2-year Treasury yield, monthly, %"
+    GS10: "10-year Treasury yield, monthly, %"
+    MORTGAGE30US: "30-year fixed mortgage rate, weekly, %"
+    WTISPLC: "WTI crude oil spot price, monthly, $/bbl"
+    BAA10Y: "Baa corporate yield minus 10-year Treasury, daily, %"
+    USSTHPI: "FHFA all-transactions house price index, US, quarterly"
+    CPIAUCSL: "CPI all items, monthly (to deflate bank size thresholds)"
+    GDPC1: "Real GDP, quarterly, billions of 2017 dollars"
+    USREC: "NBER recession indicator, monthly, 0/1 (chart shading)"
+
+# Series par Etat, generees a partir des motifs ci-dessous.
+# {ST} est remplace par chaque code d'Etat.
+states:
+  codes: [AL, AK, AZ, AR, CA, CO, CT, DE, DC, FL, GA, HI, ID, IL, IN, IA, KS, KY, LA, ME,
+          MD, MA, MI, MN, MS, MO, MT, NE, NV, NH, NJ, NM, NY, NC, ND, OH, OK, OR, PA, RI,
+          SC, SD, TN, TX, UT, VT, VA, WA, WV, WI, WY]
+  patterns:
+    "{ST}UR": "Unemployment rate, monthly, SA, %"
+    "{ST}STHPI": "FHFA all-transactions house price index, quarterly, NSA"

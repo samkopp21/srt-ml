@@ -1,0 +1,58 @@
+# Brique 8a : configuration Streamlit du dashboard (theme sombre de docs/dashboard_style.md).
+# Le mode clair est applique par app/lib/theme.py (CSS + gabarit Plotly) : Streamlit ne permet pas
+# de changer de theme depuis le code, donc ce fichier fixe le SOMBRE et le CSS bascule tout en clair.
+
+[client]
+toolbarMode = "minimal"          # pas de bouton Deploy ni d'options developpeur
+showErrorDetails = "stacktrace"   # utile en local ; a passer a "none" pour la mise en ligne
+showSidebarNavigation = false    # navigation geree par st.navigation (onglets en haut)
+
+[browser]
+gatherUsageStats = false
+
+[server]
+runOnSave = false
+
+[theme]
+base = "dark"
+primaryColor = "#f2a541"
+backgroundColor = "#0b0d10"
+secondaryBackgroundColor = "#12151a"
+textColor = "#c4c8ce"
+borderColor = "#262a30"
+linkColor = "#f2a541"
+codeBackgroundColor = "#12151a"
+codeTextColor = "#e8eaed"
+font = "'IBM Plex Sans Condensed':https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@400;500;600;700&display=swap"
+headingFont = "'IBM Plex Sans Condensed':https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@400;500;600;700&display=swap"
+codeFont = "'IBM Plex Mono':https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap"
+baseFontSize = 15
+baseRadius = "none"
+buttonRadius = "none"
+showWidgetBorder = true
+showSidebarBorder = true
+headingFontSizes = ["26px", "20px", "17px", "15px", "14px", "13px"]
+headingFontWeights = [600, 600, 600, 600, 600, 600]
+paddingTop = "0.75rem"
+paddingBottom = "2rem"
+greenColor = "#4cc38a"
+redColor = "#e05252"
+orangeColor = "#f2a541"
+blueColor = "#5b9bd5"
+violetColor = "#a78bfa"
+grayColor = "#8a9099"
+chartCategoricalColors = ["#f2a541", "#5b9bd5", "#3fb6a8", "#a78bfa", "#8a9099"]
+dataframeBorderColor = "#262a30"
+dataframeHeaderBackgroundColor = "#12151a"
+dataframeHeaderTextColor = "#6f7680"
+
+[theme.sidebar]
+backgroundColor = "#0e1014"
+secondaryBackgroundColor = "#12151a"
+textColor = "#c4c8ce"
+borderColor = "#262a30"
+primaryColor = "#f2a541"
+linkColor = "#f2a541"
+codeBackgroundColor = "#12151a"
+codeTextColor = "#e8eaed"
+paddingTop = "0.5rem"

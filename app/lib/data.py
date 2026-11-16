@@ -1,0 +1,135 @@
+"""Data access of the dashboard (brique 8a): reads ONLY the small files of data/dashboard/.
+
+They are built by scripts/build_dashboard_data.py (a few seconds). Every read is cached with
+st.cache_data and keyed on the file's modification time, so a rebuild (Update data button) is
+picked up without restarting the app. Models (pricer, bank forecasts on demand) are loaded once
+per process with st.cache_resource.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+
+import pandas as pd
+import streamlit as st
+
+ROOT = Path(__file__).resolve().parents[2]
+DASH = ROOT / "data" / "dashboard"
+REQUIRED = ["meta.json", "losses_history.parquet", "group_forecast.parquet", "banks_latest.parquet",
+            "bank_index.parquet", "state_forecast.parquet", "macro.parquet", "model_metrics.parquet",
+            "model_dollar_series.parquet", "feature_catalog.parquet", "example_deal.json",
+            "example_deal_paths.parquet"]
+BUILD_COMMAND = "uv run python scripts/build_dashboard_data.py"
+
+
+def missing_files() -> list[str]:
+    return [f for f in REQUIRED if not (DASH / f).exists()]
+
+
+def is_online() -> bool:
+    """True when the app runs without the raw data (online deployment with light data) or when
+    SRT_DASHBOARD_ONLINE=1: the Update data button is then disabled."""
+    if os.environ.get("SRT_DASHBOARD_ONLINE") == "1":
+        return True
+    return not (ROOT / "data" / "raw" / "fdic" / "manifest.json").exists()
+
+
+def _mtime(name: str) -> float:
+    p = DASH / name
+    return p.stat().st_mtime if p.exists() else 0.0
+
+
+@st.cache_data(show_spinner=False, max_entries=64)
+def _parquet(name: str, mtime: float) -> pd.DataFrame:
+    return pd.read_parquet(DASH / name)
+
+
+@st.cache_data(show_spinner=False, max_entries=16)
+def _json(name: str, mtime: float) -> dict:
+    return json.loads((DASH / name).read_text(encoding="utf-8"))
+
+
+def table(name: str) -> pd.DataFrame:
+    """Any parquet file of data/dashboard/ (cached). Do not modify the returned frame in place."""
+    return _parquet(name, _mtime(name))
+
+
+def meta() -> dict:
+    return _json("meta.json", _mtime("meta.json")) if (DASH / "meta.json").exists() else {}
+
+
+def losses_history() -> pd.DataFrame:
+    """Fed charge-off rate by size, wide: date, top100, hors_top100, toutes (% annualised, SA)."""
+    h = table("losses_history.parquet")
+    return h.pivot_table(index="date", columns="series", values="value").reset_index()
+
+
+def group_forecast() -> pd.DataFrame:
+    return table("group_forecast.parquet").set_index("group")
+
+
+def banks_latest() -> pd.DataFrame:
+    return table("banks_latest.parquet")
+
+
+def bank_index() -> pd.DataFrame:
+    return table("bank_index.parquet")
+
+
+def state_forecast(scope: str = "hors_top100") -> pd.DataFrame:
+    s = table("state_forecast.parquet")
+    return s[s["scope"] == scope]
+
+
+def macro() -> pd.DataFrame:
+    return table("macro.parquet")
+
+
+def model_metrics() -> pd.DataFrame:
+    return table("model_metrics.parquet")
+
+
+def model_dollar_series() -> pd.DataFrame:
+    return table("model_dollar_series.parquet")
+
+
+def feature_catalog() -> pd.DataFrame:
+    return table("feature_catalog.parquet")
+
+
+def example_deal() -> tuple[dict, pd.DataFrame]:
+    return _json("example_deal.json", _mtime("example_deal.json")), table("example_deal_paths.parquet")
+
+
+@st.cache_resource(show_spinner="Loading production models…")
+def production_models() -> dict:
+    """The 5 LightGBM production models (total + 4 loan families), loaded once per process."""
+    from srt_ml import production
+    return production.load_all()
+
+
+def clear_caches() -> None:
+    st.cache_data.clear()
+    st.cache_resource.clear()
+
+
+# --------------------------------------------------------------------------------------------
+# Formatting helpers for timestamps
+# --------------------------------------------------------------------------------------------
+def fmt_date(s: str | None, with_time: bool = False) -> str:
+    if not s:
+        return "–"
+    t = pd.Timestamp(s)
+    return t.strftime("%d %b %Y %H:%M") if with_time else t.strftime("%d %b %Y")
+
+
+def fmt_quarter(s: str | None) -> str:
+    if not s:
+        return "–"
+    if "Q" in str(s):
+        y, q = str(s).split("Q")
+        return f"Q{q} {y}"
+    t = pd.Timestamp(s)
+    return f"Q{t.quarter} {t.year}"

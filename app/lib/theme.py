@@ -1,0 +1,254 @@
+"""Theme of the dashboard (brique 8a), single source of truth for colours and fonts.
+
+Rules come from docs/dashboard_style.md (to be followed to the letter):
+- dark terminal-like theme by default, LIGHT MODE switch (projection);
+- IBM Plex Sans Condensed for text, IBM Plex Mono for every number;
+- square corners, hairlines, no shadow, no gradient, no emoji;
+- fixed meaning of colours (amber = highlighted series / retained model, green = GO only,
+  red = alert / tranche wipe-out / crisis only, one fixed colour per loan type).
+
+Streamlit cannot switch its theme from Python, so .streamlit/config.toml sets the DARK theme and
+this module injects CSS whose variables take the light values when light mode is on. Plotly
+charts read the same tokens through app/lib/charts.py.
+"""
+
+from __future__ import annotations
+
+import streamlit as st
+
+MODE_KEY = "light_mode"           # st.session_state key of the light-mode toggle
+
+FONT_SANS = "'IBM Plex Sans Condensed', 'Arial Narrow', 'Roboto Condensed', sans-serif"
+FONT_MONO = "'IBM Plex Mono', 'Consolas', 'Menlo', monospace"
+
+# --------------------------------------------------------------------------------------------
+# Tokens. Dark values are exactly those of docs/dashboard_style.md. Light values: same hues,
+# slightly darkened so that every series keeps >= 3:1 contrast on white (checked in 8a).
+# --------------------------------------------------------------------------------------------
+TOKENS = {
+    "dark": {
+        "bg": "#0b0d10", "panel": "#12151a", "panel_2": "#171b21", "sidebar": "#0e1014",
+        "line": "#262a30", "line_soft": "#1c2026", "grid": "rgba(255,255,255,0.055)",
+        "text": "#c4c8ce", "head": "#e8eaed", "muted": "#6f7680",
+        "amber": "#f2a541", "blue": "#5b9bd5", "teal": "#3fb6a8", "violet": "#a78bfa", "gray": "#8a9099",
+        "green": "#4cc38a", "red": "#e05252",
+        "crisis_fill": "rgba(138,144,153,0.10)", "on_accent": "#0b0d10",
+        "seq": ["#2a2a27", "#4a3d29", "#73562b", "#a8742e", "#e0993c", "#f6c27a"],
+    },
+    "light": {
+        "bg": "#f4f5f7", "panel": "#ffffff", "panel_2": "#f9fafb", "sidebar": "#eceef1",
+        "line": "#d5d9de", "line_soft": "#e6e8ec", "grid": "rgba(15,18,22,0.075)",
+        "text": "#2a2f36", "head": "#0f1216", "muted": "#5c636d",
+        "amber": "#c97d12", "blue": "#2f72b8", "teal": "#14897d", "violet": "#7457d9", "gray": "#6f7680",
+        "green": "#1f8f5a", "red": "#c83a3a",
+        "crisis_fill": "rgba(111,118,128,0.11)", "on_accent": "#ffffff",
+        "seq": ["#f3efe8", "#efd9b4", "#e6b56d", "#d08f2c", "#a8680f", "#6e4306"],
+    },
+}
+
+# Fixed colour per loan family (same everywhere in the app) and per role
+FAMILY_COLOR_KEY = {"re": "blue", "ci": "amber", "con": "teal", "other": "violet"}
+FAMILY_LABELS = {"re": "Real estate", "ci": "Commercial & industrial", "con": "Consumer", "other": "Other"}
+GROUP_LABELS = {"top100": "Top 100 banks", "hors_top100": "Smaller banks", "toutes": "All banks"}
+MODEL_LABELS = {"lgbm": "LightGBM", "rf": "Random forest", "lasso": "LASSO", "naive": "Naive",
+                "ens": "Ensemble", "lgbm_huber": "LightGBM (Huber)", "lgbm_resid": "LightGBM (residual)",
+                "ar_panel": "AR panel (benchmark)"}
+CATEGORICAL_ORDER = ["amber", "blue", "teal", "violet", "gray"]
+
+
+def mode() -> str:
+    """'light' or 'dark' (light when the sidebar switch is on, or ?theme=light in the URL)."""
+    if MODE_KEY not in st.session_state:
+        st.session_state[MODE_KEY] = st.query_params.get("theme", "dark") == "light"
+    return "light" if st.session_state[MODE_KEY] else "dark"
+
+
+def tokens(m: str | None = None) -> dict:
+    return TOKENS[m or mode()]
+
+
+def color(name: str, m: str | None = None) -> str:
+    return tokens(m)[name]
+
+
+def family_color(family: str, m: str | None = None) -> str:
+    return tokens(m)[FAMILY_COLOR_KEY[family]]
+
+
+def categorical(m: str | None = None) -> list[str]:
+    t = tokens(m)
+    return [t[k] for k in CATEGORICAL_ORDER]
+
+
+# --------------------------------------------------------------------------------------------
+# CSS
+# --------------------------------------------------------------------------------------------
+def _vars(t: dict) -> str:
+    return ";".join(f"--srt-{k.replace('_', '-')}:{v}" for k, v in t.items() if isinstance(v, str))
+
+
+_CSS = """
+:root { %(vars)s; --srt-sans: %(sans)s; --srt-mono: %(mono)s; }
+
+/* ---------- surfaces and text ---------- */
+html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"] {
+  background: var(--srt-bg) !important; color: var(--srt-text);
+}
+/* text font comes from config.toml (never force it on span/div: Material icons are spans too) */
+.stApp code, .stApp pre, .srt-mono, .srt-num { font-family: var(--srt-mono) !important; }
+[data-testid="stMarkdownContainer"] p, [data-testid="stMarkdownContainer"] li { color: var(--srt-text); line-height: 1.5; }
+.stApp h1, .stApp h2, .stApp h3, .stApp h4 { color: var(--srt-head) !important; letter-spacing: 0.005em; }
+[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p { color: var(--srt-muted) !important; }
+[data-testid="stWidgetLabel"] p { color: var(--srt-muted) !important; font-size: 0.78rem !important;
+  text-transform: uppercase; letter-spacing: 0.06em; font-weight: 500; }
+hr { border-color: var(--srt-line) !important; }
+a { color: var(--srt-amber); }
+
+/* ---------- hide what gives away the default tool ---------- */
+#MainMenu, footer, [data-testid="stMainMenu"], [data-testid="stAppDeployButton"],
+[data-testid="stDecoration"], [data-testid="stToolbarActions"], [data-testid="stStatusWidget"],
+[data-testid="stElementToolbar"], .viewerBadge_container__1QSob { display: none !important; }
+
+/* ---------- header bar (Streamlit header = top navigation) ---------- */
+[data-testid="stHeader"] { background: var(--srt-panel) !important; border-bottom: 1px solid var(--srt-line);
+  height: 3rem; min-height: 3rem; }
+[data-testid="stTopNav"] { gap: 0 !important; }
+[data-testid="stTopNavLink"], [data-testid="stTopNavLinkContainer"] a { border-radius: 0 !important; }
+[data-testid="stTopNavLink"] span, [data-testid="stTopNavLink"] p { color: var(--srt-muted) !important;
+  font-size: 0.86rem; font-weight: 500; letter-spacing: 0.02em; }
+[data-testid="stTopNavLink"]:hover { background: var(--srt-panel-2) !important; }
+[data-testid="stTopNavLink"]:hover span, [data-testid="stTopNavLink"]:hover p { color: var(--srt-head) !important; }
+[data-testid="stTopNavLink"][aria-current="page"], [data-testid="stTopNavLink"][aria-selected="true"] {
+  background: transparent !important; box-shadow: inset 0 -2px 0 var(--srt-amber); }
+[data-testid="stTopNavLink"][aria-current="page"] span, [data-testid="stTopNavLink"][aria-current="page"] p {
+  color: var(--srt-head) !important; }
+[data-testid="stTopNavPopover"], [data-testid="stTopNavPopoverBody"] { background: var(--srt-panel) !important; }
+
+/* ---------- status strip (fixed below the header) ---------- */
+.srt-strip { position: sticky; top: 3rem; z-index: 50; display: flex; align-items: center; gap: 18px;
+  background: var(--srt-bg); border-bottom: 1px solid var(--srt-line); padding: 10px 0 9px 0; margin-bottom: 18px; }
+.srt-brand { display: flex; align-items: center; gap: 9px; white-space: nowrap; }
+.srt-brand-mark { width: 14px; height: 14px; display: grid; grid-template-rows: 3px 4px 5px; gap: 1px; }
+.srt-brand-mark i { display: block; background: var(--srt-muted); }
+.srt-brand-mark i:last-child { background: var(--srt-amber); }
+.srt-brand-name { color: var(--srt-head); font-weight: 700; font-size: 0.95rem; letter-spacing: 0.08em; }
+.srt-brand-sub { color: var(--srt-muted); font-size: 0.82rem; letter-spacing: 0.03em; }
+.srt-crumb { color: var(--srt-head); font-weight: 600; font-size: 0.95rem; white-space: nowrap;
+  border-left: 1px solid var(--srt-line); padding-left: 18px; }
+.srt-stamps { margin-left: auto; display: flex; gap: 0; flex-wrap: wrap; justify-content: flex-end; }
+.srt-stamp { font-family: var(--srt-mono); font-size: 0.74rem; color: var(--srt-muted); padding: 0 12px;
+  border-left: 1px solid var(--srt-line); white-space: nowrap; }
+.srt-stamp b { color: var(--srt-text); font-weight: 500; }
+.srt-stamp .srt-dot { display: inline-block; width: 6px; height: 6px; margin-right: 6px; vertical-align: 1px; background: var(--srt-green); }
+.srt-stamp .srt-dot.stale { background: var(--srt-amber); }
+
+/* ---------- page head, section labels, notes ---------- */
+.srt-page-head h1 { font-size: 1.6rem !important; margin: 0 0 2px 0 !important; padding: 0 !important; }
+.srt-page-head p { color: var(--srt-muted) !important; margin: 0 0 6px 0; font-size: 0.95rem; }
+.srt-section { display: flex; align-items: baseline; gap: 10px; margin: 26px 0 10px 0;
+  border-bottom: 1px solid var(--srt-line); padding-bottom: 6px; }
+.srt-section span { color: var(--srt-head); font-size: 0.8rem; font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase; }
+.srt-section em { color: var(--srt-muted); font-style: normal; font-size: 0.82rem; }
+.srt-note { border-left: 2px solid var(--srt-line); padding: 8px 12px; color: var(--srt-muted);
+  background: var(--srt-panel); font-size: 0.88rem; }
+.srt-note.warn { border-left-color: var(--srt-amber); }
+.srt-note.alert { border-left-color: var(--srt-red); }
+.srt-tag { font-family: var(--srt-mono); font-size: 0.7rem; padding: 1px 6px; border: 1px solid var(--srt-line);
+  color: var(--srt-muted); letter-spacing: 0.04em; }
+
+/* ---------- KPI tiles ---------- */
+.srt-tiles { display: grid; gap: 0; border: 1px solid var(--srt-line); background: var(--srt-panel); }
+.srt-tile { padding: 14px 18px 14px 18px; border-left: 1px solid var(--srt-line); min-width: 0; }
+.srt-tile:first-child { border-left: none; }
+.srt-tile-label { color: var(--srt-muted); font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.08em;
+  font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.srt-tile-value { font-family: var(--srt-mono); color: var(--srt-head); font-weight: 500; line-height: 1.1;
+  margin-top: 8px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.srt-tile-value small { font-size: 0.5em; color: var(--srt-muted); margin-left: 3px; font-weight: 400; }
+.srt-tile.xl .srt-tile-value { font-size: 2.6rem; }
+.srt-tile.l .srt-tile-value { font-size: 1.95rem; }
+.srt-tile.m .srt-tile-value { font-size: 1.45rem; }
+.srt-tile.s .srt-tile-value { font-size: 1.1rem; }
+.srt-tile.accent { box-shadow: inset 3px 0 0 var(--srt-amber); }
+.srt-tile.go { box-shadow: inset 3px 0 0 var(--srt-green); }
+.srt-tile.alert { box-shadow: inset 3px 0 0 var(--srt-red); }
+.srt-tile-sub { color: var(--srt-muted); font-size: 0.8rem; margin-top: 7px; line-height: 1.35;
+  font-variant-numeric: tabular-nums; }
+.srt-tile-sub .up { color: var(--srt-red); } .srt-tile-sub .down { color: var(--srt-green); }
+.srt-tile-sub .flat { color: var(--srt-text); }
+
+/* ---------- dense tables ---------- */
+table.srt-table { width: 100%%; border-collapse: collapse; font-size: 0.86rem; }
+table.srt-table th { color: var(--srt-muted); font-weight: 500; font-size: 0.72rem; text-transform: uppercase;
+  letter-spacing: 0.07em; text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--srt-line); }
+table.srt-table td { padding: 6px 10px; border-bottom: 1px solid var(--srt-line-soft); color: var(--srt-text); }
+table.srt-table td.num, table.srt-table th.num { text-align: right; font-family: var(--srt-mono); font-variant-numeric: tabular-nums; }
+table.srt-table tr:hover td { background: var(--srt-panel-2); }
+
+/* ---------- charts ---------- */
+[data-testid="stPlotlyChart"] { border: 1px solid var(--srt-line); background: var(--srt-panel); padding: 6px 8px 2px 8px; }
+
+/* ---------- sidebar ---------- */
+[data-testid="stSidebar"] { background: var(--srt-sidebar) !important; border-right: 1px solid var(--srt-line) !important; }
+[data-testid="stSidebar"] * { color: var(--srt-text); }
+.srt-side-block { border-top: 1px solid var(--srt-line); padding: 10px 0 4px 0; margin-top: 4px; }
+.srt-side-title { color: var(--srt-muted) !important; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.09em; font-weight: 600; }
+.srt-kv { display: flex; justify-content: space-between; gap: 8px; font-size: 0.82rem; padding: 3px 0; }
+.srt-kv span:first-child { color: var(--srt-muted); }
+.srt-kv span:last-child { font-family: var(--srt-mono); color: var(--srt-head); font-size: 0.78rem; text-align: right; }
+
+/* ---------- widgets (both modes, so that light mode is complete) ---------- */
+.stButton button, .stDownloadButton button, [data-testid="stBaseButton-secondary"], [data-testid="stBaseButton-primary"] {
+  border-radius: 0 !important; font-weight: 500; letter-spacing: 0.02em; box-shadow: none !important; }
+[data-testid="stBaseButton-secondary"] { background: var(--srt-panel) !important; color: var(--srt-head) !important;
+  border: 1px solid var(--srt-line) !important; }
+[data-testid="stBaseButton-secondary"]:hover { border-color: var(--srt-amber) !important; color: var(--srt-amber) !important; }
+[data-testid="stBaseButton-secondary"]:disabled { color: var(--srt-muted) !important; border-color: var(--srt-line) !important; opacity: 0.7; }
+[data-testid="stBaseButton-primary"] { background: var(--srt-amber) !important; color: var(--srt-on-accent) !important;
+  border: 1px solid var(--srt-amber) !important; }
+/* segmented control / pills: buttons carry data-variant and aria-checked (no test id) */
+[data-testid="stButtonGroup"] button { background: var(--srt-panel) !important; color: var(--srt-text) !important;
+  border-color: var(--srt-line) !important; border-radius: 0 !important; }
+[data-testid="stButtonGroup"] button:hover { color: var(--srt-amber) !important; }
+[data-testid="stButtonGroup"] button[aria-checked="true"] { background: var(--srt-panel-2) !important;
+  color: var(--srt-head) !important; box-shadow: inset 0 -2px 0 var(--srt-amber) !important; }
+[data-testid="stButtonGroup"] button * { color: inherit !important; }
+[data-baseweb="select"] > div, [data-baseweb="input"], [data-baseweb="base-input"], [data-baseweb="textarea"],
+.stNumberInput input, .stTextInput input, .stDateInput input {
+  background: var(--srt-panel) !important; border-color: var(--srt-line) !important; border-radius: 0 !important; }
+.stApp input, .stApp textarea, [data-baseweb="select"] span, [data-baseweb="select"] div {
+  color: var(--srt-head) !important; -webkit-text-fill-color: var(--srt-head); }
+[data-baseweb="popover"] > div, [data-baseweb="menu"], [data-baseweb="popover"] ul, [role="listbox"] {
+  background: var(--srt-panel) !important; border: 1px solid var(--srt-line) !important; border-radius: 0 !important; }
+[data-baseweb="popover"] li, [role="option"] { color: var(--srt-text) !important; background: transparent; }
+[data-baseweb="popover"] li:hover, [role="option"]:hover, [role="option"][aria-selected="true"] { background: var(--srt-panel-2) !important; }
+[data-baseweb="tooltip"] > div, [data-testid="stTooltipContent"] { background: var(--srt-panel) !important; color: var(--srt-text) !important;
+  border: 1px solid var(--srt-line); border-radius: 0 !important; }
+[data-testid="stExpander"] details { border: 1px solid var(--srt-line) !important; border-radius: 0 !important; background: var(--srt-panel); }
+[data-testid="stExpander"] summary:hover { color: var(--srt-amber) !important; }
+[data-baseweb="tab-list"] { gap: 2px; border-bottom: 1px solid var(--srt-line); }
+[data-baseweb="tab"] { border-radius: 0 !important; color: var(--srt-muted) !important; }
+[data-baseweb="tab"][aria-selected="true"] { color: var(--srt-head) !important; }
+[data-baseweb="tab-highlight"] { background: var(--srt-amber) !important; }
+[data-baseweb="checkbox"] > div:first-child { border-radius: 0 !important; }
+[data-testid="stDialog"] [role="dialog"] { background: var(--srt-panel) !important; border: 1px solid var(--srt-line); border-radius: 0 !important; }
+[data-testid="stSidebarCollapseButton"] button, [data-testid="stExpandSidebarButton"] { color: var(--srt-muted) !important; }
+[data-testid="stCode"], .stCode pre { background: var(--srt-panel) !important; border-radius: 0 !important; }
+"""
+
+_LIGHT_EXTRA = """
+/* light mode: Streamlit widgets were themed dark by config.toml, re-skin the remaining parts */
+[data-baseweb="checkbox"] [role="checkbox"], label[data-baseweb="checkbox"] > div:first-child { border-color: var(--srt-line) !important; }
+[data-testid="stSidebar"] [data-baseweb="checkbox"] div[class] { }
+.stSlider [data-baseweb="slider"] div[role="slider"] { background: var(--srt-amber) !important; }
+.stApp svg[data-testid="stIconMaterial"], .stApp span[data-testid="stIconMaterial"] { color: var(--srt-muted) !important; }
+"""
+
+
+def inject() -> None:
+    """Inject the CSS of the current mode. Call once per run, before any content."""
+    m = mode()
+    css = _CSS % {"vars": _vars(TOKENS[m]), "sans": FONT_SANS, "mono": FONT_MONO}
+    if m == "light":
+        css += _LIGHT_EXTRA
+    st.html(f"<style>{css}</style>")

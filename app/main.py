@@ -1,0 +1,43 @@
+﻿"""SRT-ML dashboard, entry point (brique 8).
+
+Run from the project folder:
+    uv run python -m streamlit run app/main.py
+(`uv run streamlit run app/main.py` also works where Windows Smart App Control does not block streamlit.exe)
+
+This file runs before every page: page config, theme (CSS of the current mode), top navigation,
+fixed header strip and permanent sidebar. Each tab is a file of app/app_pages/ (not "pages/": that name
+triggers Streamlit's legacy auto-discovery, which conflicts with st.navigation); shared code is in app/lib/.
+"""
+
+from __future__ import annotations
+
+import streamlit as st
+
+st.set_page_config(page_title="SRT·ML · Credit Risk Desk", page_icon=":material/stacked_bar_chart:",
+                   layout="wide", initial_sidebar_state="expanded")
+
+from lib import components, sidebar, theme  # noqa: E402  (after set_page_config)
+
+PAGES = [
+    st.Page("app_pages/1_Overview.py", title="Overview", icon=":material/dashboard:", url_path="overview",
+            default=True, help="Current and next-year loan losses by bank size, history since 1985, map, macro."),
+    st.Page("app_pages/2_Bank_explorer.py", title="Bank explorer", icon=":material/account_balance:",
+            url_path="bank_explorer", help="Search a bank by name or FDIC CERT: profile, forecast, risk rank."),
+    st.Page("app_pages/3_Model_performance.py", title="Model performance", icon=":material/query_stats:",
+            url_path="model_performance", help="Out-of-sample forecasts vs realised losses, 2000-2026."),
+    st.Page("app_pages/4_Features.py", title="Features", icon=":material/tune:", url_path="features",
+            help="What drives the forecasts: SHAP importance, effects, catalogue of the 52 variables."),
+    st.Page("app_pages/5_SRT_pricer.py", title="SRT pricer", icon=":material/calculate:", url_path="srt_pricer",
+            help="Price a first-loss SRT tranche on a bank's loan pool: fair coupon, tail risk, GO / NO GO."),
+    st.Page("app_pages/6_Data_and_method.py", title="Data and method", icon=":material/menu_book:",
+            url_path="data_method", help="Sources, cleaning funnel, panel vs Fed check, model limits."),
+    st.Page("app_pages/0_Style_preview.py", title="Style preview", icon=":material/palette:",
+            url_path="style_preview",
+            help="Temporary page (removed in 8d): four real charts in the final style, dark and light."),
+]
+
+page = st.navigation(PAGES, position="top")
+theme.inject()
+sidebar.render()
+components.header_strip(page.title)
+page.run()

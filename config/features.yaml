@@ -1,0 +1,368 @@
+# Catalogue des variables d'entree (brique 3, sous-etape 3e), lu par src/srt_ml/features.py.
+#
+# PRINCIPE : chaque ligne (CERT, REPDTE = t) a une date de decision = fin du trimestre t + 60 jours.
+# Une variable n'utilise QUE des informations publiees au plus tard a cette date.
+#
+# Champs de chaque variable :
+#   group       : famille de variables
+#   definition  : definition en francais (ratios en %, comme la cible)
+#   source      : champs FDIC / colonnes de nco_quarterly / series FRED utilises
+#   lag         : decalage en trimestres, LU PAR LE CODE : valeur(t) = calcul(t - lag)
+#   first_year  : premiere annee ou la variable est renseignee pour la majorite des lignes
+#   mask_before_first_year : (optionnel) true = forcee a NaN avant first_year (champ inexistant)
+
+decision_lag_days: 60
+
+features:
+
+  # ----------------------------------------------------------------- banque : taille
+  log_assets_2026:
+    group: taille
+    definition: "log de l'actif total en dollars de 2026 (ASSET x 1000, deflate par le CPI comme en 3d)"
+    source: "FDIC ASSET ; FRED CPIAUCSL"
+    lag: 0
+    first_year: 1985
+  size_rank:
+    group: taille
+    definition: "rang de la banque par actif total au trimestre t (1 = la plus grande)"
+    source: "FDIC ASSET"
+    lag: 0
+    first_year: 1985
+  top100:
+    group: taille
+    definition: "indicateur : size_rank <= 100"
+    source: "FDIC ASSET"
+    lag: 0
+    first_year: 1985
+
+  # ----------------------------------------------------------------- banque : composition du portefeuille
+  share_re:
+    group: composition
+    definition: "encours immobilier / somme des encours des 4 familles x 100"
+    source: "nco_quarterly loans_re, loans_ci, loans_con, loans_other (plancher 0)"
+    lag: 0
+    first_year: 1985
+  share_ci:
+    group: composition
+    definition: "encours entreprises (C&I) / somme des encours des 4 familles x 100"
+    source: "nco_quarterly loans_*"
+    lag: 0
+    first_year: 1985
+  share_con:
+    group: composition
+    definition: "encours consommation / somme des encours des 4 familles x 100"
+    source: "nco_quarterly loans_*"
+    lag: 0
+    first_year: 1985
+  share_other:
+    group: composition
+    definition: "encours autres (plancher 0) / somme des encours des 4 familles x 100"
+    source: "nco_quarterly loans_*"
+    lag: 0
+    first_year: 1985
+  share_re_res:
+    group: composition
+    definition: "immobilier residentiel 1-4 logements / somme des encours des 4 familles x 100 (NaN avant 1991)"
+    source: "FDIC LNRERES ; nco_quarterly loans_*"
+    lag: 0
+    first_year: 1991
+    mask_before_first_year: true
+  share_re_cre:
+    group: composition
+    definition: "immobilier commercial non residentiel / somme des encours des 4 familles x 100 (NaN avant 1991)"
+    source: "FDIC LNRENRES ; nco_quarterly loans_*"
+    lag: 0
+    first_year: 1991
+    mask_before_first_year: true
+  share_re_cons:
+    group: composition
+    definition: "construction et terrains / somme des encours des 4 familles x 100 (NaN avant 1991)"
+    source: "FDIC LNRECONS ; nco_quarterly loans_*"
+    lag: 0
+    first_year: 1991
+    mask_before_first_year: true
+
+  # ----------------------------------------------------------------- banque : croissance
+  loan_growth_yoy:
+    group: croissance
+    definition: "(loans_total(t) / loans_total(t-4) - 1) x 100 ; NaN si t-4 absent ou fusion (merger_quarter) entre t-3 et t"
+    source: "nco_quarterly loans_total, merger_quarter"
+    lag: 0
+    first_year: 1986
+  asset_growth_yoy:
+    group: croissance
+    definition: "(ASSET(t) / ASSET(t-4) - 1) x 100 ; NaN si t-4 absent ou fusion entre t-3 et t"
+    source: "FDIC ASSET ; nco_quarterly merger_quarter"
+    lag: 0
+    first_year: 1986
+
+  loan_growth_3y:
+    group: croissance
+    definition: "(loans_total(t) / loans_total(t-12) - 1) x 100 ; NaN si t-12 absent ou fusion (merger_quarter) entre t-11 et t"
+    source: "nco_quarterly loans_total, merger_quarter"
+    lag: 0
+    first_year: 1988
+
+  # ----------------------------------------------------------------- banque : capital
+  lev_ratio:
+    group: capital
+    definition: "ratio de levier Tier 1 (%), variable de capital principale ; 0 = manquant"
+    source: "FDIC RBC1AAJ"
+    lag: 0
+    first_year: 1985
+  eq_assets:
+    group: capital
+    definition: "fonds propres / actif (%) ; 0 = manquant"
+    source: "FDIC EQV"
+    lag: 0
+    first_year: 1985
+  tier1_rwa:
+    group: capital
+    definition: "Tier 1 / actifs ponderes (%) ; 0 = manquant"
+    source: "FDIC RBC1RWAJ"
+    lag: 0
+    first_year: 1990
+  total_rwa:
+    group: capital
+    definition: "capital total / actifs ponderes (%) ; 0 = manquant"
+    source: "FDIC RBCRWAJ"
+    lag: 0
+    first_year: 1990
+  cblr_flag:
+    group: capital
+    definition: "indicateur ratio de levier simplifie (CBLR) : depuis 2020, lev_ratio present et tier1_rwa manquant"
+    source: "FDIC RBC1AAJ, RBC1RWAJ"
+    lag: 0
+    first_year: 2020
+
+  # ----------------------------------------------------------------- banque : qualite des prets
+  npl_ratio:
+    group: qualite
+    definition: "prets non performants (90 j + non productifs d'interets) / loans_total x 100"
+    source: "FDIC NCLNLS ; nco_quarterly loans_total (LNLSGR)"
+    lag: 0
+    first_year: 1985
+  nonaccrual_ratio:
+    group: qualite
+    definition: "prets non productifs d'interets / loans_total x 100"
+    source: "FDIC NALNLS ; LNLSGR"
+    lag: 0
+    first_year: 1985
+  pd90_ratio:
+    group: qualite
+    definition: "prets en retard de 90 jours et plus (encore productifs) / loans_total x 100"
+    source: "FDIC P9LNLS ; LNLSGR"
+    lag: 0
+    first_year: 1985
+  allowance_ratio:
+    group: qualite
+    definition: "reserve pour pertes sur prets / loans_total x 100"
+    source: "FDIC LNATRES ; LNLSGR"
+    lag: 0
+    first_year: 1985
+  provision_rate:
+    group: qualite
+    definition: "dotation aux provisions du trimestre x 4 / loans_total x 100 (annualise)"
+    source: "FDIC ELNATQ ; LNLSGR"
+    lag: 0
+    first_year: 1985
+  provision_rate_4q:
+    group: qualite
+    definition: "somme des dotations aux provisions t-3..t / moyenne de loans_total t-4..t x 100 ; trimestres consecutifs, sinon NaN"
+    source: "FDIC ELNATQ ; nco_quarterly loans_total"
+    lag: 0
+    first_year: 1986
+  npl_change_yoy:
+    group: qualite
+    definition: "npl_ratio(t) - npl_ratio(t-4), en points ; NaN si t-4 absent"
+    source: "FDIC NCLNLS ; LNLSGR"
+    lag: 0
+    first_year: 1986
+
+  # ----------------------------------------------------------------- banque : rentabilite et financement
+  roa:
+    group: rentabilite
+    definition: "resultat net du trimestre x 4 / actif x 100 (annualise)"
+    source: "FDIC NETINCQ, ASSET"
+    lag: 0
+    first_year: 1985
+  roa_4q:
+    group: rentabilite
+    definition: "somme du resultat net t-3..t / moyenne de l'actif t-4..t x 100 ; trimestres consecutifs, sinon NaN"
+    source: "FDIC NETINCQ, ASSET"
+    lag: 0
+    first_year: 1986
+  dep_assets:
+    group: rentabilite
+    definition: "depots / actif x 100"
+    source: "FDIC DEP, ASSET"
+    lag: 0
+    first_year: 1985
+
+  # ----------------------------------------------------------------- banque : pertes passees
+  nco_rate_q:
+    group: pertes_passees
+    definition: "pertes nettes du trimestre t x 4 / loans_total(t) x 100 (annualise)"
+    source: "nco_quarterly nco_total, loans_total"
+    lag: 0
+    first_year: 1985
+  nco_rate_4q:
+    group: pertes_passees
+    definition: "somme des pertes t-3..t / moyenne de loans_total t-4..t x 100 ; trimestres consecutifs, sinon NaN"
+    source: "nco_quarterly nco_total, loans_total"
+    lag: 0
+    first_year: 1986
+  nco_re_rate_4q:
+    group: pertes_passees
+    definition: "idem nco_rate_4q pour l'immobilier (pertes et encours de la famille)"
+    source: "nco_quarterly nco_re, loans_re"
+    lag: 0
+    first_year: 1986
+  nco_ci_rate_4q:
+    group: pertes_passees
+    definition: "idem nco_rate_4q pour les entreprises (C&I)"
+    source: "nco_quarterly nco_ci, loans_ci"
+    lag: 0
+    first_year: 1986
+  nco_con_rate_4q:
+    group: pertes_passees
+    definition: "idem nco_rate_4q pour la consommation"
+    source: "nco_quarterly nco_con, loans_con"
+    lag: 0
+    first_year: 1986
+
+  # ----------------------------------------------------------------- banque : indicateurs
+  quarter:
+    group: calendrier
+    definition: "numero du trimestre de REPDTE (1 a 4) : saisonnalite des provisions et du resultat"
+    source: "FDIC REPDTE"
+    lag: 0
+    first_year: 1985
+  thrift:
+    group: indicateurs
+    definition: "caisse d'epargne : BKCLASS SB, SI ou SL"
+    source: "FDIC BKCLASS"
+    lag: 0
+    first_year: 1985
+  region:
+    group: indicateurs
+    definition: "division du recensement americain (9) de l'Etat du siege ; territoires = other"
+    source: "FDIC STALP ; table regions ci-dessous"
+    lag: 0
+    first_year: 1985
+  STALP:
+    group: indicateurs
+    definition: "Etat du siege (categorie)"
+    source: "FDIC STALP"
+    lag: 0
+    first_year: 1985
+
+  # ----------------------------------------------------------------- macro de l'Etat (jointure par STALP)
+  ur_level:
+    group: macro_etat
+    definition: "taux de chomage de l'Etat, dernier mois du trimestre (publie ~3 semaines apres)"
+    source: "FRED {ST}UR (mensuel)"
+    lag: 0
+    first_year: 1985
+  ur_change_yoy:
+    group: macro_etat
+    definition: "ur_level - meme mois un an avant, en points"
+    source: "FRED {ST}UR"
+    lag: 0
+    first_year: 1985
+  hpi_growth_yoy:
+    group: macro_etat
+    definition: "variation sur un an de l'indice des prix immobiliers FHFA de l'Etat, du trimestre t-5 au trimestre t-1 (%)"
+    source: "FRED {ST}STHPI (trimestriel)"
+    lag: 1
+    first_year: 1985
+
+  # ----------------------------------------------------------------- macro nationale, decalage 0
+  fedfunds:
+    group: macro_nationale
+    definition: "taux des fed funds, moyenne des 3 mois du trimestre (%)"
+    source: "FRED FEDFUNDS"
+    lag: 0
+    first_year: 1985
+  term_spread:
+    group: macro_nationale
+    definition: "pente des taux : moyenne trimestrielle de GS10 - moyenne trimestrielle de GS2 (points)"
+    source: "FRED GS10, GS2"
+    lag: 0
+    first_year: 1985
+  baa_spread:
+    group: macro_nationale
+    definition: "spread de credit Baa - 10 ans, moyenne quotidienne du trimestre (points)"
+    source: "FRED BAA10Y"
+    lag: 0
+    first_year: 1986
+  mortgage30:
+    group: macro_nationale
+    definition: "taux hypothecaire 30 ans, moyenne hebdomadaire du trimestre (%)"
+    source: "FRED MORTGAGE30US"
+    lag: 0
+    first_year: 1985
+  oil_growth_yoy:
+    group: macro_nationale
+    definition: "variation sur un an du prix moyen trimestriel du petrole WTI, t vs t-4 (%)"
+    source: "FRED WTISPLC"
+    lag: 0
+    first_year: 1985
+  unrate_nat:
+    group: macro_nationale
+    definition: "taux de chomage national, dernier mois du trimestre (%)"
+    source: "FRED UNRATE"
+    lag: 0
+    first_year: 1985
+  # USREC retire le 14/11 : dates NBER annoncees apres coup (fuite d'information).
+  # Remplace par l'indicateur de Sahm, calcule en temps reel depuis le chomage national.
+  sahm:
+    group: macro_nationale
+    definition: "indicateur de Sahm : moyenne mobile 3 mois du chomage national moins le minimum de cette moyenne sur les 12 mois precedents (points), dernier mois du trimestre"
+    source: "FRED UNRATE (mensuel)"
+    lag: 0
+    first_year: 1985
+  sahm_flag:
+    group: macro_nationale
+    definition: "signal de recession de Sahm : sahm >= 0,5 point (0/1)"
+    source: "FRED UNRATE (mensuel)"
+    lag: 0
+    first_year: 1985
+
+  # ----------------------------------------------------------------- macro nationale, decalage 1 trimestre
+  gdp_growth_yoy:
+    group: macro_nationale
+    definition: "croissance sur un an du PIB reel, du trimestre t-5 au trimestre t-1 (%)"
+    source: "FRED GDPC1"
+    lag: 1
+    first_year: 1985
+  nat_nco_small:
+    group: macro_nationale
+    definition: "taux de pertes national des banques hors top 100, trimestre t-1 (%)"
+    source: "FRED CORALOBS"
+    lag: 1
+    first_year: 1985
+  nat_nco_top100:
+    group: macro_nationale
+    definition: "taux de pertes national des 100 plus grandes banques, trimestre t-1 (%)"
+    source: "FRED CORALT100S"
+    lag: 1
+    first_year: 1985
+  nat_delinq:
+    group: macro_nationale
+    definition: "taux de retards de paiement national, toutes banques commerciales, trimestre t-1 (%)"
+    source: "FRED DRALACBS"
+    lag: 1
+    first_year: 1985
+
+# 9 divisions du recensement americain (50 Etats + DC). Tout autre code STALP (PR, GU, VI...) = other.
+regions:
+  new_england: [CT, ME, MA, NH, RI, VT]
+  middle_atlantic: [NJ, NY, PA]
+  east_north_central: [IL, IN, MI, OH, WI]
+  west_north_central: [IA, KS, MN, MO, NE, ND, SD]
+  south_atlantic: [DE, DC, FL, GA, MD, NC, SC, VA, WV]
+  east_south_central: [AL, KY, MS, TN]
+  west_south_central: [AR, LA, OK, TX]
+  mountain: [AZ, CO, ID, MT, NV, NM, UT, WY]
+  pacific: [AK, CA, HI, OR, WA]

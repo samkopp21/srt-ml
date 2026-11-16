@@ -1,0 +1,54 @@
+# Brique 6c : decisions de Sam sur 6b, rejeu des crises, controles de coherence
+Genere par `uv run python -m srt_ml.pricer report6c` (code : src/srt_ml/pricer.py, report_6c.py ; reglages : config/pricer.yaml ; tests : tests/test_pricer_6c.py). Memes 3 deals que docs/pricer_6b.md, rendement exige 10 %, 50 000 trajectoires. Figure : figures/6c_rejeu_crises.png. Fonction unique pour le dashboard : `PX.price_deal(deal)` (documentee en tete de pricer.py).
+## 1. Effet des decisions a a f (un reglage change a la fois ; ecart au reglage de 6b entre parentheses)
+| reglage | 1. JPMorgan, prets aux entreprises | 2. Valley National, immobilier commercial | 3. Texas Bank, petit pool mixte |
+|---|---|---|---|
+| **reglage de 6b** : coupon juste ; tranche effacee | **22,70 %** ; 9,14 % | **15,12 %** ; 5,02 % | **15,88 %** ; 1,14 % |
+| (a) rho de Bale (comparaison) : coupon juste ; tranche effacee | 21,57 % (-112 pb) ; 13,30 % | 15,44 % (+32 pb) ; 3,40 % | 15,91 % (+2 pb) ; 1,10 % |
+| (b) qualite du pool 0,50 : coupon juste ; tranche effacee | 15,90 % (-679 pb) ; 0,82 % | 12,63 % (-249 pb) ; 1,32 % | 12,86 % (-302 pb) ; 0,13 % |
+| (b) qualite du pool 0,33 : coupon juste ; tranche effacee | 13,77 % (-892 pb) ; 0,14 % | 11,75 % (-337 pb) ; 0,55 % | 11,87 % (-402 pb) ; 0,04 % |
+| (c) TRI au 5e centile, au coupon juste | -22,8 % | -17,4 % | -4,0 % |
+| (c) coupon minimal du critere de queue (plancher 0 %) ; avec qualite 0,5 | **40,00 %** ; 17,31 % | **26,65 %** ; 12,52 % | **19,68 %** ; 9,15 % |
+| (c) verdict au coupon propose | 20 % : **NO GO** (coupon juste : non ; queue : non) | 14 % : **NO GO** (coupon juste : non ; queue : non) | aucun coupon propose |
+| (d) moyenne 2000-2025 : perte de long terme du pool ; coupon juste | 0,73 % -> 0,69 % ; 22,49 % (-20 pb) | 0,49 % -> 0,45 % ; 14,80 % (-31 pb) | 0,61 % -> 0,57 % ; 15,72 % (-17 pb) |
+| (e) amortissement 15 % par an : coupon juste ; perte cumulee attendue du pool | 19,94 % (-275 pb) ; 3,22 % | 13,74 % (-138 pb) ; 0,95 % | 14,78 % (-111 pb) ; 1,77 % |
+| (e) amortissement 30 % par an : coupon juste ; perte cumulee attendue du pool | 17,77 % (-493 pb) ; 2,47 % | 12,65 % (-247 pb) ; 0,64 % | 13,87 % (-202 pb) ; 1,41 % |
+| (f) 300 prets : coupon juste ; tranche effacee | 22,66 % (-4 pb) ; 9,88 % | 15,11 % (-1 pb) ; 5,28 % | 15,89 % (+0 pb) ; 1,24 % |
+| (f) 3 000 prets : coupon juste ; tranche effacee | 22,69 % (-0 pb) ; 9,24 % | 15,12 % (-0 pb) ; 5,06 % | 15,88 % (-0 pb) ; 1,16 % |
+| qualite 0,5 + amortissement 15 % : coupon juste ; coupon minimal de queue | 14,56 % ; 12,65 % | 11,88 % ; 8,28 % | 12,31 % ; 7,23 % |
+- **(a) Premiere perte = tranche « longue correlation »** (comme la tranche equity d'un CDO) : quand rho monte, le coupon juste BAISSE et la queue s'epaissit. L'option s'appelle desormais « rho de Bale (comparaison) » ; plus aucune mention de precaution.
+- **(b) Qualite du pool** (`pool_quality`, 0,2 a 2) : multiplie la prevision du modele et la perte de long terme du segment, pas les valeurs saisies. JPMorgan, facteurs 1,00 ; 0,50 ; 0,33 : coupon juste 22,7 % / 15,9 % / 13,8 % ; tranche effacee 9,14 % / 0,82 % / 0,14 % ; TRI au 5e centile (au coupon propose de 20 %) -26,8 % / 2,7 % / 9,5 % ; coupon minimal de queue 40,0 % / 17,3 % / 10,6 %. C'est le reglage qui compte le plus.
+- **(c) Deuxieme critere** (`irr_floor`, 0 % par defaut) : GO seulement si coupon propose >= coupon juste ET TRI au 5e centile >= plancher. Le coupon minimal du critere de queue se calcule directement (95e centile, sur les trajectoires, du coupon qui ramene chacune au plancher). **Avec un plancher de 0 % il est bien au-dessus du coupon juste (19,7 % a 40,0 %) : c'est lui qui decide, sauf pour un pool de bonne qualite.**
+- **(d)** Moyenne 1985-2025 gardee par defaut ; option `longrun_mode="recent"` (2000-2025) : effet faible (-20 / -31 / -17 pb). **(e)** Amortissement (`amortization`) : chaque annee les prets sains sont rembourses a ce taux, les pertes portent sur l'encours restant ; la tranche de l'investisseur ne s'amortit pas (amortissement sequentiel). Effet fort : a 15 % par an le coupon juste perd 275 / 138 / 111 pb. **(f)** Nombre de prets (`n_loans`) : defauts tires dans une loi binomiale sachant le facteur. Deal de 150 M$ : 300 prets, coupon +0 pb, tranche effacee 1,14 % -> 1,24 %, ecart type de la perte du pool 2,06 % -> 2,14 % ; 3 000 prets : aucun effet visible. Le risque commun (facteur) domine la chance propre a chaque pret ; avertissement `small_pool` sous 250 M$ si le nombre de prets n'est pas saisi.
+## 2. Rejeu des crises (scenarios deterministes : « et si la crise recommencait au debut du deal »)
+- Methode : pertes annuelles reelles du segment (famille x groupe de la banque ; regions du pool pour une banque hors top 100, serie nationale pour le top 100), divisees par leur moyenne 1985-2025 = multiples ; perte de la famille dans le pool = multiple x perte de long terme du pool (apres qualite du pool). Crise finie avant l'echeance : retour a la moyenne (multiple 1). La prevision du modele n'est pas utilisee. TRI au coupon propose (deals 1 et 2 : 20 % et 14 %), sinon au coupon juste (deal 3).
+| deal | crise | annees rejouees | multiple moyen du pool par annee | perte du pool | perte de la tranche | TRI | rang dans le Monte Carlo | depart un an avant le pic : annees ; perte de la tranche ; TRI |
+|---|---|---|---|---|---|---|---|---|
+| 1. JPMorgan | Caisses d'epargne | 1989-1993 | 1,4 / 1,7 / 2,5 / 1,8 / 1,0 | 6,07 % | **76 %** = 121 M$ | -2,4 % | 80e centile | 1990-1993 + 1 an(s) a la moyenne ; 73 % ; -2,2 % |
+| 1. JPMorgan | Crise financiere | 2007-2011 | 0,7 / 1,4 / 3,4 / 2,4 / 1,1 | 6,48 % | **81 %** = 130 M$ | -3,4 % | 83e centile | 2008-2011 + 1 an(s) a la moyenne ; 84 % ; -8,2 % |
+| 1. JPMorgan | Covid | 2020-2022 + 2 an(s) a la moyenne | 0,8 / 0,3 / 0,2 / 1,0 / 1,0 | 2,37 % | **30 %** = 47 M$ | 13,8 % | 26e centile | 2019-2022 + 1 an(s) a la moyenne ; 25 % ; 14,7 % |
+| 2. Valley | Caisses d'epargne | 1989-1993 | 1,2 / 2,1 / 3,0 / 3,5 / 2,1 | 5,88 % | **100 %** = 50 M$ | -30,7 % | 100e centile | 1991-1993 + 2 an(s) a la moyenne ; 100 % ; -40,3 % |
+| 2. Valley | Crise financiere | 2007-2011 | 0,5 / 2,6 / 5,1 / 5,0 / 3,2 | 8,06 % | **100 %** = 50 M$ | -34,1 % | 100e centile | 2008-2011 + 1 an(s) a la moyenne ; 100 % ; -50,8 % |
+| 2. Valley | Covid | 2020-2022 + 2 an(s) a la moyenne | 0,1 / 0,0 / 0,0 / 1,0 / 1,0 | 1,03 % | **21 %** = 10 M$ | 10,3 % | 61e centile | 2019-2022 + 1 an(s) a la moyenne ; 11 % ; 12,3 % |
+| 3. Texas Bank | Caisses d'epargne | 1989-1992 | 3,3 / 2,4 / 1,8 / 1,1 | 5,29 % | **53 %** = 8 M$ | -1,8 % | 93e centile | 1988-1991 ; 71 % ; -10,5 % |
+| 3. Texas Bank | Crise financiere | 2007-2010 | 0,5 / 0,8 / 1,3 / 1,3 | 2,41 % | **24 %** = 4 M$ | 9,7 % | 70e centile | 2008-2011 ; 27 % ; 8,5 % |
+| 3. Texas Bank | Covid | 2020-2022 + 1 an(s) a la moyenne | 0,5 / 0,3 / 0,4 / 1,0 | 1,35 % | **13 %** = 2 M$ | 12,5 % | 41e centile | 2019-2022 ; 11 % ; 12,9 % |
+- **Caisses d'epargne et crise financiere : pertes de tranche de 24 % a 100 %, TRI negatif dans 10 rejeux sur 12 ; le deal immobilier (2) est efface dans les deux cas** (pertes immobilieres du top 100 a 5 fois leur moyenne en 2009-2010, tranche de 5 %). **Le Covid est un NON-evenement pour le credit bancaire** : pertes sous la moyenne de long terme, perte de tranche sous la moyenne du Monte Carlo. Deal 3 (Texas) : la crise locale est celle des annees 1980 (petrole, immobilier), deja en cours en 1988, d'ou un depart « avant le pic » plus dur ; la crise de 2008 y a ete moderee. Les rejeux des deux grandes crises tombent entre le 70e et le 100e centile du Monte Carlo : le Monte Carlo les contient.
+## 3. Controles de coherence (recalcules ici sur les deals d'exemple ; les memes, plus stricts, dans tests/test_pricer_6c.py)
+| controle | resultat | reussi |
+|---|---|---|
+| coupon juste qui baisse quand l'attachement monte (0 / 1 / 2 / 4 / 8 %, epaisseur gardee) | 1 : 22,7 > 18,5 > 15,6 > 12,5 > 10,5 ; 2 : 15,1 > 12,4 > 11,4 > 10,6 > 10,2 ; 3 : 15,9 > 13,1 > 11,8 > 10,7 > 10,1 | oui |
+| rho x 0,5 / 1 / 2 (deal 1) : la premiere perte baisse, la mezzanine 6-12 % monte | 0-8 % : 23,20 / 22,70 / 21,50 ; 6-12 % : 10,67 / 11,37 / 12,18 | oui |
+| somme des pertes esperees des tranches 0-3, 3-10, 10-25, 25-100 % = perte esperee du pool (deal 3) | 2,2196 % contre 2,2196 % | oui |
+| Monte Carlo a T = 1, phi = 0 = formule fermee de 6a (deal 1, 500 000 trajectoires) | perte de la tranche 11,767 % contre 11,765 % | oui |
+| qualite du pool a 0,5 : le coupon juste baisse | 1 : 22,70 -> 15,90 ; 2 : 15,12 -> 12,63 ; 3 : 15,88 -> 12,86 | oui |
+| 50 millions de prets = grand pool (deal 3) | ecart de coupon juste +0,0 pb | oui |
+| amortissement a 0 = chiffres de 6b (deal 3 ; moteur de 6b recalcule a la main dans les tests) | coupon juste 15,88 %, encours constant | oui |
+| rejeu de la crise financiere : perte de la tranche au-dessus de la moyenne du Monte Carlo | 1 : 81 % contre 50 % ; 2 : 100 % contre 25 % ; 3 : 24 % contre 22 % (Covid : EN DESSOUS, 30 % / 21 % / 13 %) | oui |
+| aucun nominal ni encours negatif (3 deals x 4 reglages ; chaque trajectoire verifiee dans les tests) | minimum 0,0000 | oui |
+- Autres tests : coupon place au coupon minimal de queue -> TRI au 5e centile = plancher ; verdict GO seulement si les deux criteres passent ; encours moyen proche de (1 - amortissement)^(t - 1) ; multiples du rejeu = ceux du panel ; peu de prets = meme perte moyenne, plus de dispersion.
+## Limites restantes
+- **Le plancher de 0 % au 5e centile est tres exigeant pour une premiere perte** : aux reglages de 6b la tranche est effacee dans 1,1 % a 9,1 % des cas, il faut un coupon de 20 % a 40 %. Avec un pool de qualite 0,5 amorti a 15 % : 12,7 % / 8,3 % / 7,2 % (coupons justes 14,6 % / 11,9 % / 12,3 %). Plancher et centile sont a regler par l'investisseur.
+- **Qualite du pool et amortissement sont des saisies, pas des estimations** : aucune donnee publique sur les pools SRT ; 0,5 et 15 % sont des illustrations. Ensemble ils divisent la remuneration des pertes (coupon juste - rendement exige) par 2,5 a 3 : le niveau du coupon depend plus de ces deux curseurs que du modele. Amortissement : sequentiel, taux constant, pas de remboursements anticipes ni de periode de rechargement.
+- **Rejeu** : multiples du segment entier, pas du pool ; top 100 sans regions (deal 2 : immobilier du New Jersey traite comme l'immobilier national des grandes banques) ; perte de long terme comme base, donc un pool dont la prevision est basse (deal 2 : 0,11 % prevu) est rejoue a partir de 0,49 % ; « un an avant le pic » depend de la fenetre de dates choisie.
+- **Nombre de prets** : prets de meme taille, LGD fixe ; un pool concentre sur quelques gros prets est plus risque que ce tirage. Restent de 6b : AR(1) qui exagere la persistance aux retards 2-3, rho moyen des regions, rendement exige de 10 % et ordres de grandeur du marche a verifier, LGD consommation a verifier.

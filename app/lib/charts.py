@@ -1,0 +1,438 @@
+"""Single Plotly template of the dashboard + ready-to-use chart functions (brique 8a).
+
+Every chart of the app goes through this module, so that they all look the same (docs/dashboard_style.md):
+transparent background, very light horizontal grid only, thin axes, theme fonts (numbers in Plex Mono),
+short title top-left + subtitle with the unit, source in small print under the chart, formatted
+tooltips, direct labels at the end of lines rather than a legend, discreet crisis bands.
+
+Functions (all return a plotly Figure; display it with show(fig)):
+    line_chart, bar_chart, histogram_with_markers, heatmap, choropleth_us
+    kpi_tiles  (HTML tiles of key figures, rendered directly)
+Colours always come from theme.tokens(): amber = highlighted series, grey = reference / benchmark,
+fixed colour per loan family, green only for GO / favourable, red only for alert / wipe-out / crisis.
+"""
+
+from __future__ import annotations
+
+import html
+from dataclasses import dataclass
+
+import numpy as np
+import pandas as pd
+import plotly.graph_objects as go
+import plotly.io as pio
+import streamlit as st
+
+from lib import theme
+
+# Crisis bands (same windows as config/pricer.yaml, section crises)
+CRISES = [("S&L", "1989-01-01", "1993-12-31"), ("GFC", "2007-01-01", "2011-12-31"),
+          ("Covid", "2020-01-01", "2022-12-31")]
+
+MARGIN = dict(l=58, r=24, t=78, b=58)
+PLOTLY_CONFIG = {"displaylogo": False, "displayModeBar": "hover", "responsive": True,
+                 "modeBarButtonsToRemove": ["zoom2d", "pan2d", "select2d", "lasso2d", "zoomIn2d", "zoomOut2d",
+                                            "autoScale2d", "resetScale2d", "toggleSpikelines",
+                                            "hoverClosestCartesian", "hoverCompareCartesian"],
+                 "toImageButtonOptions": {"format": "png", "scale": 2}}
+
+
+# --------------------------------------------------------------------------------------------
+# Templates
+# --------------------------------------------------------------------------------------------
+def _template(m: str) -> go.layout.Template:
+    t = theme.TOKENS[m]
+    axis = dict(showgrid=False, zeroline=False, showline=True, linecolor=t["line"], linewidth=1,
+                ticks="outside", ticklen=4, tickcolor=t["line"], tickfont=dict(family=theme.FONT_MONO, size=11.5,
+                                                                              color=t["muted"]),
+                title=dict(font=dict(family=theme.FONT_SANS, size=12.5, color=t["muted"]), standoff=8),
+                automargin=True)
+    yaxis = dict(axis, showgrid=True, gridcolor=t["grid"], gridwidth=1, showline=False, ticks="",
+                 zeroline=True, zerolinecolor=t["line"], zerolinewidth=1)
+    layout = go.Layout(
+        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+        font=dict(family=theme.FONT_SANS, size=13, color=t["text"]),
+        colorway=theme.categorical(m), separators=".,",
+        title=dict(x=0, xref="container", xanchor="left", y=1, yref="container", yanchor="top",
+                   pad=dict(l=6, t=12), font=dict(family=theme.FONT_SANS, size=16, color=t["head"]),
+                   subtitle=dict(font=dict(family=theme.FONT_SANS, size=12.5, color=t["muted"]))),
+        xaxis=axis, yaxis=yaxis, margin=MARGIN,
+        hoverlabel=dict(bgcolor=t["panel"], bordercolor=t["line"],
+                        font=dict(family=theme.FONT_MONO, size=12, color=t["head"]), align="left"),
+        hovermode="x unified",
+        legend=dict(orientation="h", x=0, xanchor="left", y=1.02, yanchor="bottom", bgcolor="rgba(0,0,0,0)",
+                    font=dict(size=12, color=t["text"]), itemwidth=30, title=dict(text="")),
+        bargap=0.25, bargroupgap=0.06,
+        geo=dict(bgcolor="rgba(0,0,0,0)", showlakes=False, showland=True, landcolor=t["panel_2"],
+                 subunitcolor=t["bg"], countrycolor=t["line"], showframe=False, projection_type="albers usa"),
+        coloraxis=dict(colorbar=dict(thickness=10, outlinewidth=0, len=0.75,
+                                     tickfont=dict(family=theme.FONT_MONO, size=11, color=t["muted"]))),
+    )
+    return go.layout.Template(layout=layout)
+
+
+def register_templates() -> None:
+    for m in ("dark", "light"):
+        pio.templates[f"srt_{m}"] = _template(m)
+
+
+register_templates()
+
+
+def template_name(m: str | None = None) -> str:
+    return f"srt_{m or theme.mode()}"
+
+
+# --------------------------------------------------------------------------------------------
+# Common decoration
+# --------------------------------------------------------------------------------------------
+def _finish(fig: go.Figure, title: str | None, subtitle: str | None, source: str | None, height: int,
+            m: str, source_shift: int = -34) -> go.Figure:
+    t = theme.TOKENS[m]
+    fig.update_layout(template=template_name(m), height=height,
+                      title=dict(text=f"<b>{html.escape(title)}</b>" if title else None,
+                                 subtitle=dict(text=html.escape(subtitle) if subtitle else None)))
+    if not title:
+        fig.update_layout(margin=dict(t=30 if fig.layout.showlegend is not True else 50))
+    if source:
+        fig.add_annotation(text=f"Source: {html.escape(source)}", xref="paper", yref="paper", x=0, y=0,
+                           xanchor="left", yanchor="top", xshift=-MARGIN["l"] + 8, yshift=source_shift,
+                           showarrow=False,
+                           font=dict(size=11, color=t["muted"], family=theme.FONT_SANS), align="left")
+    return fig
+
+
+def add_crisis_bands(fig: go.Figure, m: str | None = None, x_range=None, label_y: float = 1.0) -> go.Figure:
+    """Very discreet grey vertical bands with a short label (S&L, GFC, Covid)."""
+    m = m or theme.mode()
+    t = theme.TOKENS[m]
+    for name, a, b in CRISES:
+        if x_range is not None and (pd.Timestamp(b) < x_range[0] or pd.Timestamp(a) > x_range[1]):
+            continue
+        fig.add_vrect(x0=a, x1=b, fillcolor=t["crisis_fill"], line_width=0, layer="below")
+        fig.add_annotation(x=a, xref="x", y=label_y, yref="paper", text=name.upper(), showarrow=False,
+                           xanchor="left", yanchor="top", xshift=4, yshift=-2,
+                           font=dict(family=theme.FONT_MONO, size=10, color=t["muted"]))
+    return fig
+
+
+def _resolve_color(c: str | None, m: str) -> str | None:
+    if c is None:
+        return None
+    t = theme.TOKENS[m]
+    return t.get(c, c)
+
+
+def _spread_labels(ys: list[float], min_gap: float) -> list[float]:
+    """Push end labels apart vertically (in data units) so that they never overlap."""
+    order = np.argsort(ys)
+    out = np.array(ys, dtype=float)
+    pos = [out[i] for i in order]
+    for k in range(1, len(pos)):
+        pos[k] = max(pos[k], pos[k - 1] + min_gap)
+    shift = (np.mean([out[i] for i in order]) - np.mean(pos)) if len(pos) else 0
+    for k, i in enumerate(order):
+        out[i] = pos[k] + shift
+    return list(out)
+
+
+def fmt_num(v: float, decimals: int = 2, unit: str = "") -> str:
+    if v is None or (isinstance(v, float) and np.isnan(v)):
+        return "–"
+    s = f"{v:,.{decimals}f}"
+    return f"{s}{unit}" if unit in ("%", " pp") else (f"{s} {unit}" if unit else s)
+
+
+# --------------------------------------------------------------------------------------------
+# Line chart
+# --------------------------------------------------------------------------------------------
+@dataclass
+class Series:
+    """One line. color: a token name ('amber', 'blue', 'gray', ...) or a hex code."""
+    column: str
+    label: str
+    color: str | None = None
+    emphasis: bool = False
+    dash: str | None = None          # None, 'dash', 'dot'
+
+
+def line_chart(df: pd.DataFrame, x: str, series: list[Series], title: str | None = None,
+               subtitle: str | None = None, unit: str = "%", decimals: int = 2, source: str | None = None,
+               crises: bool = False, end_labels: bool = True, height: int = 420, y_title: str | None = None,
+               hover_date: str = "Q%q %Y", y_range=None, m: str | None = None) -> go.Figure:
+    """Lines with direct labels at the end of each curve (value + name) instead of a legend.
+    The emphasised series is amber and thicker; reference series should be 'gray' with dash."""
+    m = m or theme.mode()
+    t = theme.TOKENS[m]
+    fig = go.Figure()
+    fallback = iter([c for c in theme.CATEGORICAL_ORDER if c != "amber"])
+    ends = []
+    for s in series:
+        col = _resolve_color(s.color, m) or (t["amber"] if s.emphasis else t[next(fallback)])
+        d = df[[x, s.column]].dropna()
+        fig.add_trace(go.Scatter(
+            x=d[x], y=d[s.column], name=s.label, mode="lines",
+            line=dict(color=col, width=2.6 if s.emphasis else 1.6, dash=s.dash),
+            hovertemplate=f"{html.escape(s.label)}  <b>%{{y:,.{decimals}f}}{'%' if unit == '%' else ''}</b>"
+                          f"{'' if unit == '%' else ' ' + unit}<extra></extra>"))
+        if len(d):
+            ends.append((d[x].iloc[-1], float(d[s.column].iloc[-1]), s, col))
+    if end_labels and ends:
+        lo = np.nanmin([np.nanmin(df[s.column]) for s in series])
+        hi = np.nanmax([np.nanmax(df[s.column]) for s in series])
+        if y_range is not None:
+            lo, hi = y_range
+        ys = _spread_labels([e[1] for e in ends], (hi - lo) * 0.075)
+        for (xe, ye, s, col), yl in zip(ends, ys):
+            fig.add_trace(go.Scatter(x=[xe], y=[ye], mode="markers", showlegend=False, hoverinfo="skip",
+                                     marker=dict(size=7, color=col, line=dict(width=2, color=t["panel"]))))
+            fig.add_annotation(x=xe, y=yl, xref="x", yref="y", xanchor="left", yanchor="middle", xshift=10,
+                               showarrow=False, align="left",
+                               text=(f"<span style='font-family:IBM Plex Mono;color:{t['head']}'><b>"
+                                     f"{ye:,.{decimals}f}{'%' if unit == '%' else ''}</b></span>"
+                                     f"  <span style='color:{t['muted']}'>{html.escape(s.label)}</span>"),
+                               font=dict(size=12))
+        longest = max(len(e[2].label) for e in ends)
+        fig.update_layout(margin=dict(r=max(MARGIN["r"], 62 + 6.6 * longest)))
+    x_range = None
+    if len(df) and pd.api.types.is_datetime64_any_dtype(df[x]):
+        x0, x1 = pd.Timestamp(df[x].min()), pd.Timestamp(df[x].max())
+        x_range = [x0 - (x1 - x0) * 0.01, x1 + (x1 - x0) * 0.01]
+    fig.update_layout(showlegend=not end_labels,
+                      xaxis=dict(hoverformat=hover_date, range=x_range),
+                      yaxis=dict(ticksuffix="%" if unit == "%" else "", title=dict(text=y_title or ""),
+                                 range=y_range, tickformat=f",.{max(decimals - 1, 0)}f"))
+    if crises and len(df):
+        add_crisis_bands(fig, m, x_range=(pd.Timestamp(df[x].min()), pd.Timestamp(df[x].max())))
+    return _finish(fig, title, subtitle, source, height, m)
+
+
+# --------------------------------------------------------------------------------------------
+# Bar chart
+# --------------------------------------------------------------------------------------------
+def bar_chart(categories: list[str], values: dict[str, list[float]] | list[float], title: str | None = None,
+              subtitle: str | None = None, unit: str = "%", decimals: int = 2, colors=None,
+              orientation: str = "v", source: str | None = None, value_labels: bool = True,
+              height: int = 380, highlight: str | None = None, m: str | None = None) -> go.Figure:
+    """Bars. `values` = one list (single series, colours per category via `colors`, highlighted
+    category in amber and the others grey) or {series name: list} (grouped bars, legend on top)."""
+    m = m or theme.mode()
+    t = theme.TOKENS[m]
+    fig = go.Figure()
+    single = not isinstance(values, dict)
+    groups = {"": values} if single else values
+    suffix = "%" if unit == "%" else ""
+    for i, (name, vals) in enumerate(groups.items()):
+        if single:
+            if colors is not None:
+                col = [_resolve_color(c, m) for c in colors]
+            elif highlight is not None:
+                col = [t["amber"] if c == highlight else t["gray"] for c in categories]
+            else:
+                col = t["amber"]
+        else:
+            col = _resolve_color((colors or {}).get(name), m) or theme.categorical(m)[i]
+        kw = dict(x=categories, y=vals) if orientation == "v" else dict(y=categories, x=vals)
+        fig.add_trace(go.Bar(
+            **kw, name=name or None, orientation=orientation, marker=dict(color=col, line_width=0),
+            text=[fmt_num(v, decimals, unit) for v in vals] if value_labels else None,
+            textposition="outside", cliponaxis=False,
+            textfont=dict(family=theme.FONT_MONO, size=11.5, color=t["text"]),
+            hovertemplate=(f"%{{{'x' if orientation == 'v' else 'y'}}}  <b>%{{{'y' if orientation == 'v' else 'x'}"
+                           f":,.{decimals}f}}{suffix}</b>{'' if suffix else ' ' + unit}<extra>{html.escape(name)}</extra>")))
+    val_axis = dict(ticksuffix=suffix, tickformat=f",.{max(decimals - 1, 0)}f")
+    cat_axis = dict(showgrid=False, ticks="", tickfont=dict(family=theme.FONT_SANS, size=12.5, color=t["text"]))
+    if orientation == "v":
+        fig.update_layout(yaxis=val_axis, xaxis=cat_axis, hovermode="closest")
+    else:
+        fig.update_layout(xaxis=dict(val_axis, showgrid=True, gridcolor=t["grid"], showline=False, ticks=""),
+                          yaxis=dict(cat_axis, showgrid=False, autorange="reversed", zeroline=False),
+                          hovermode="closest")
+    fig.update_layout(barmode="group", showlegend=not single)
+    return _finish(fig, title, subtitle, source, height, m)
+
+
+# --------------------------------------------------------------------------------------------
+# Histogram with markers (tranche loss distribution: EL, VaR, ES, thresholds)
+# --------------------------------------------------------------------------------------------
+@dataclass
+class Marker:
+    x: float
+    label: str
+    role: str = "neutral"     # 'accent' (amber), 'alert' (red), 'neutral' (text), 'reference' (grey)
+    dash: str = "dash"
+
+
+def histogram_with_markers(values, title: str | None = None, subtitle: str | None = None,
+                           markers: list[Marker] | None = None, bin_width: float = 2.0, scale: float = 100.0,
+                           unit: str = "%", x_title: str | None = None, wipeout_at: float | None = None,
+                           wipeout_label: str = "Wiped out", source: str | None = None, height: int = 420,
+                           color: str = "amber", m: str | None = None) -> go.Figure:
+    """Distribution as % of simulated paths. `values` in fractions (x `scale` for display).
+    `wipeout_at` (e.g. 1.0) : paths at or above it are drawn as a separate RED bar (total loss of
+    the tranche), the only red bar of the chart."""
+    m = m or theme.mode()
+    t = theme.TOKENS[m]
+    v = np.asarray(values, dtype=float) * scale
+    v = v[np.isfinite(v)]
+    n = len(v)
+    fig = go.Figure()
+    body = v
+    if wipeout_at is not None:
+        cut = wipeout_at * scale - 1e-9
+        wiped = v >= cut
+        body = v[~wiped]
+    lo = np.floor(body.min() / bin_width) * bin_width if len(body) else 0
+    hi = (wipeout_at * scale) if wipeout_at is not None else np.ceil(v.max() / bin_width) * bin_width
+    edges = np.arange(lo, hi + bin_width, bin_width)
+    counts, edges = np.histogram(body, bins=edges)
+    mids = (edges[:-1] + edges[1:]) / 2
+    fig.add_trace(go.Bar(x=mids, y=100 * counts / n, width=bin_width * 0.86, name="Paths",
+                         marker=dict(color=_resolve_color(color, m), line_width=0),
+                         customdata=np.c_[edges[:-1], edges[1:]],
+                         hovertemplate=(f"%{{customdata[0]:.0f}}–%{{customdata[1]:.0f}}{unit}  "
+                                        "<b>%{y:.2f}%</b> of paths<extra></extra>")))
+    if wipeout_at is not None and wiped.any():
+        share = 100 * wiped.mean()
+        fig.add_trace(go.Bar(x=[wipeout_at * scale + bin_width * 0.75], y=[share], width=bin_width * 0.86,
+                             name=wipeout_label, marker=dict(color=t["red"], line_width=0),
+                             hovertemplate=f"{wipeout_label}  <b>%{{y:.2f}}%</b> of paths<extra></extra>"))
+        fig.add_annotation(x=wipeout_at * scale + bin_width * 0.75, y=share, text=f"{wipeout_label} "
+                           f"<span style='font-family:IBM Plex Mono'><b>{share:.1f}%</b></span>", showarrow=False,
+                           xanchor="right", yanchor="bottom", xshift=-8, yshift=2, bgcolor=t["panel"],
+                           font=dict(size=11, color=t["red"]))
+    role_color = {"accent": t["amber"], "alert": t["red"], "neutral": t["head"], "reference": t["gray"]}
+    for i, mk in enumerate(sorted(markers or [], key=lambda z: z.x)):
+        c = role_color.get(mk.role, t["text"])
+        xm = mk.x * scale
+        fig.add_vline(x=xm, line=dict(color=c, width=1.4, dash=mk.dash))
+        fig.add_annotation(x=xm, y=1, yref="paper", xanchor="left", yanchor="top", xshift=5, yshift=-4 - 30 * (i % 2),
+                           showarrow=False, align="left", bgcolor=t["panel"],
+                           text=(f"<span style='color:{t['muted']}'>{html.escape(mk.label)}</span><br>"
+                                 f"<span style='font-family:IBM Plex Mono;color:{c}'><b>{xm:,.1f}{unit}</b></span>"),
+                           font=dict(size=11.5))
+    fig.update_layout(showlegend=False, hovermode="closest", bargap=0,
+                      xaxis=dict(ticksuffix=unit, title=dict(text=x_title or "")),
+                      yaxis=dict(ticksuffix="%", title=dict(text="Share of paths")),
+                      margin=dict(b=MARGIN["b"] + (22 if x_title else 0), r=34))
+    return _finish(fig, title, subtitle, source, height, m, source_shift=-34 - (22 if x_title else 0))
+
+
+# --------------------------------------------------------------------------------------------
+# Heatmap
+# --------------------------------------------------------------------------------------------
+def heatmap(z: pd.DataFrame, title: str | None = None, subtitle: str | None = None, unit: str = "%",
+            decimals: int = 2, diverging: bool = False, mid: float = 0.0, source: str | None = None,
+            annotate: bool = True, height: int = 420, m: str | None = None) -> go.Figure:
+    """Matrix (rows x columns). Sequential: one amber hue, dark -> bright on the dark theme.
+    Diverging: steel blue <- grey midpoint -> amber (red / green are reserved for meaning)."""
+    m = m or theme.mode()
+    t = theme.TOKENS[m]
+    if diverging:
+        scale = [[0, t["blue"]], [0.5, t["line"] if m == "dark" else "#e9ebee"], [1, t["amber"]]]
+        span = np.nanmax(np.abs(z.to_numpy() - mid))
+        zmin, zmax = mid - span, mid + span
+    else:
+        scale = [[i / (len(t["seq"]) - 1), c] for i, c in enumerate(t["seq"])]
+        zmin, zmax = np.nanmin(z.to_numpy()), np.nanmax(z.to_numpy())
+    suffix = "%" if unit == "%" else ""
+    fig = go.Figure(go.Heatmap(
+        z=z.to_numpy(), x=[str(c) for c in z.columns], y=[str(i) for i in z.index], colorscale=scale,
+        zmin=zmin, zmax=zmax, xgap=1, ygap=1,
+        text=[[fmt_num(v, decimals, unit) for v in row] for row in z.to_numpy()] if annotate else None,
+        texttemplate="%{text}" if annotate else None,
+        textfont=dict(family=theme.FONT_MONO, size=11),
+        colorbar=dict(thickness=10, outlinewidth=0, ticksuffix=suffix,
+                      tickfont=dict(family=theme.FONT_MONO, size=11, color=t["muted"])),
+        hovertemplate=f"%{{y}} · %{{x}}  <b>%{{z:,.{decimals}f}}{suffix}</b><extra></extra>"))
+    fig.update_layout(hovermode="closest", plot_bgcolor=t["bg"],
+                      xaxis=dict(showline=False, ticks="", tickfont=dict(family=theme.FONT_SANS, size=12)),
+                      yaxis=dict(showgrid=False, zeroline=False, autorange="reversed",
+                                 tickfont=dict(family=theme.FONT_SANS, size=12)))
+    return _finish(fig, title, subtitle, source, height, m)
+
+
+# --------------------------------------------------------------------------------------------
+# US choropleth
+# --------------------------------------------------------------------------------------------
+STATE_NAMES = {
+    "AL": "Alabama", "AK": "Alaska", "AZ": "Arizona", "AR": "Arkansas", "CA": "California", "CO": "Colorado",
+    "CT": "Connecticut", "DE": "Delaware", "DC": "District of Columbia", "FL": "Florida", "GA": "Georgia",
+    "HI": "Hawaii", "ID": "Idaho", "IL": "Illinois", "IN": "Indiana", "IA": "Iowa", "KS": "Kansas",
+    "KY": "Kentucky", "LA": "Louisiana", "ME": "Maine", "MD": "Maryland", "MA": "Massachusetts",
+    "MI": "Michigan", "MN": "Minnesota", "MS": "Mississippi", "MO": "Missouri", "MT": "Montana",
+    "NE": "Nebraska", "NV": "Nevada", "NH": "New Hampshire", "NJ": "New Jersey", "NM": "New Mexico",
+    "NY": "New York", "NC": "North Carolina", "ND": "North Dakota", "OH": "Ohio", "OK": "Oklahoma",
+    "OR": "Oregon", "PA": "Pennsylvania", "RI": "Rhode Island", "SC": "South Carolina", "SD": "South Dakota",
+    "TN": "Tennessee", "TX": "Texas", "UT": "Utah", "VT": "Vermont", "VA": "Virginia", "WA": "Washington",
+    "WV": "West Virginia", "WI": "Wisconsin", "WY": "Wyoming"}
+
+
+def choropleth_us(df: pd.DataFrame, state: str, value: str, title: str | None = None,
+                  subtitle: str | None = None, unit: str = "%", decimals: int = 2, hover_cols: dict | None = None,
+                  source: str | None = None, height: int = 460, clip_quantile: float | None = 0.95,
+                  m: str | None = None) -> go.Figure:
+    """US map by state (two-letter codes), sequential amber scale. `clip_quantile` caps the colour
+    scale so that one outlier state does not wash out all the others (value still exact in tooltip).
+    `hover_cols` = {column: (label, format)} added to the tooltip."""
+    m = m or theme.mode()
+    t = theme.TOKENS[m]
+    d = df[df[state].isin(STATE_NAMES)].copy()
+    vals = d[value].to_numpy(dtype=float)
+    zmax = float(np.nanquantile(vals, clip_quantile)) if clip_quantile else float(np.nanmax(vals))
+    scale = [[i / (len(t["seq"]) - 1), c] for i, c in enumerate(t["seq"])]
+    suffix = "%" if unit == "%" else ""
+    extra, cols = "", []
+    for k, (label, fmt) in (hover_cols or {}).items():
+        extra += f"<br>{label}  %{{customdata[{len(cols) + 1}]:{fmt}}}"
+        cols.append(k)
+    custom = np.c_[d[state].map(STATE_NAMES).to_numpy(), *(d[c].to_numpy() for c in cols)] if cols else \
+        d[state].map(STATE_NAMES).to_numpy()[:, None]
+    fig = go.Figure(go.Choropleth(
+        locations=d[state], z=vals, locationmode="USA-states", colorscale=scale, zmin=float(np.nanmin(vals)),
+        zmax=zmax, marker=dict(line=dict(color=t["bg"], width=0.8)), customdata=custom,
+        colorbar=dict(thickness=10, outlinewidth=0, len=0.7, x=1.0, ticksuffix=suffix,
+                      tickfont=dict(family=theme.FONT_MONO, size=11, color=t["muted"])),
+        hovertemplate=f"<b>%{{customdata[0]}}</b><br>%{{z:,.{decimals}f}}{suffix}{extra}<extra></extra>"))
+    fig.update_layout(geo=dict(scope="usa"), hovermode="closest", margin=dict(l=8, r=8, t=78, b=40))
+    return _finish(fig, title, subtitle, source, height, m)
+
+
+# --------------------------------------------------------------------------------------------
+# KPI tiles
+# --------------------------------------------------------------------------------------------
+@dataclass
+class Tile:
+    """A key figure. size: 'xl' | 'l' | 'm' | 's' (importance). tone: '', 'accent', 'go', 'alert'.
+    sub: small line under the value (HTML allowed: wrap a change in <span class='up'> (red: worse)
+    or <span class='down'> (green: better))."""
+    label: str
+    value: str
+    unit: str = ""
+    size: str = "m"
+    sub: str = ""
+    tone: str = ""
+
+
+_WIDTH = {"xl": 1.6, "l": 1.25, "m": 1.0, "s": 0.8}
+
+
+def kpi_tiles(tiles: list[Tile], render: bool = True) -> str:
+    """Row of tiles of different sizes (width and font follow importance), numbers in Plex Mono."""
+    cols = " ".join(f"{_WIDTH.get(x.size, 1.0)}fr" for x in tiles)
+    cells = []
+    for x in tiles:
+        unit = f"<small>{html.escape(x.unit)}</small>" if x.unit else ""
+        sub = f"<div class='srt-tile-sub'>{x.sub}</div>" if x.sub else ""
+        cells.append(f"<div class='srt-tile {x.size} {x.tone}'><div class='srt-tile-label'>{html.escape(x.label)}"
+                     f"</div><div class='srt-tile-value'>{html.escape(x.value)}{unit}</div>{sub}</div>")
+    out = f"<div class='srt-tiles' style='grid-template-columns:{cols}'>{''.join(cells)}</div>"
+    if render:
+        st.html(out)
+    return out
+
+
+# --------------------------------------------------------------------------------------------
+def show(fig: go.Figure, key: str | None = None) -> None:
+    """Display with OUR template (theme=None stops Streamlit from restyling the figure)."""
+    st.plotly_chart(fig, theme=None, config=PLOTLY_CONFIG, key=key)

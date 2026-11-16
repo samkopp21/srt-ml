@@ -1,0 +1,215 @@
+# Parametres du pricer SRT (brique 6). Lu par src/srt_ml/pricer_params.py.
+# Tout ce qui est ici est un REGLAGE (curseur du dashboard), pas une verite : chaque valeur porte sa
+# source, et « A VERIFIER » signale une valeur citee de memoire, a controler avant le rapport final.
+
+# ---------------------------------------------------------------------------
+# 1. LGD de reference (perte en cas de defaut, en fraction de l'encours en defaut)
+#    Sert a passer des pertes aux defauts : PD = taux de pertes / LGD.
+#    Les pertes FDIC (net charge-offs) sont NETTES des recuperations : c'est bien defauts x LGD.
+# ---------------------------------------------------------------------------
+lgd:
+  re: 0.35
+    # Immobilier, toutes categories (melange residentiel / commercial / construction).
+    # Source : Bale II, approche IRB fondation, LGD minimale de 35 % pour une creance senior
+    # entierement garantie par un bien immobilier residentiel ou commercial (texte de Bale II,
+    # tableau des LGD des suretes eligibles). Bale III final (2017) l'abaisse a 20 % : A VERIFIER.
+  ci: 0.40
+    # Entreprises (C&I). Source : Bale III final (2017), IRB fondation, creance senior non garantie
+    # sur une entreprise non financiere = 40 % (45 % dans Bale II). Les etudes de recouvrement
+    # final sur prets bancaires syndiques (Moody's Ultimate Recovery Database) donnent plutot
+    # 20 a 35 % de perte : A VERIFIER ; 40 % est donc prudent pour des prets garantis.
+  con: 0.70
+    # Consommation (cartes + auto + prets personnels). Melange des deux sous-types ci-dessous ;
+    # pas de reference reglementaire unique. A VERIFIER (valeur la moins sure des quatre).
+  other: 0.45
+    # Autres (agricole, credit-bail, prets a des institutions financieres, etc.).
+    # Source : Bale II, IRB fondation, creance senior non garantie = 45 % (garde par Bale III
+    # final pour les contreparties financieres).
+
+# Sous-types, pour plus tard (pool saisi par sous-type dans le dashboard). Non utilises en 6a,
+# sauf pour montrer la sensibilite. Tous A VERIFIER sauf mention contraire.
+lgd_subtypes:
+  re_res: 0.30
+    # Immobilier residentiel 1-4 logements. Etudes sur prets hypothecaires americains (ex. Qi et
+    # Yang, 2009, Journal of Banking and Finance, prets a ratio pret / valeur eleve) : ordre de
+    # grandeur 25 a 40 % selon le ratio pret / valeur et la periode. Plancher reglementaire IRB :
+    # 10 % (Bale II), 5 % (Bale III final). A VERIFIER.
+  re_cre: 0.35
+    # Immobilier commercial non residentiel. Bale II IRB fondation, creance garantie par de
+    # l'immobilier commercial = 35 %. Severites constatees sur les CMBS : plutot 40 a 50 %. A VERIFIER.
+  re_cons: 0.50
+    # Construction et terrains : severite plus forte que le bien acheve. Ordre de grandeur. A VERIFIER.
+  re_multi: 0.35
+    # Multifamilial : traite comme l'immobilier commercial.
+  cards: 0.85
+    # Cartes de credit : recuperations apres passage en perte de l'ordre de 10 a 20 %. Plancher
+    # reglementaire Bale III final pour le revolving (QRRE) non garanti : 50 %. A VERIFIER.
+  auto: 0.50
+    # Credit auto : perte apres revente du vehicule, ordre de grandeur 40 a 60 %. A VERIFIER.
+
+# Resume des sources en une ligne (repris tel quel dans le tableau du rapport docs/pricer_6a.md).
+# verify: true = valeur ou reference citee de memoire, A VERIFIER dans le texte d'origine.
+lgd_sources:
+  re: {source: "Bale II, IRB fondation : creance garantie par de l'immobilier = 35 %", verify: false}
+  ci: {source: "Bale III final, IRB fondation : entreprise, senior non garanti = 40 % (Bale II : 45 %)", verify: false}
+  con: {source: "melange cartes (~85 %) / auto (~50 %) / prets personnels ; pas de reference unique", verify: true}
+  other: {source: "Bale II, IRB fondation : senior non garanti = 45 %", verify: false}
+  re_res: {source: "etudes sur prets hypothecaires americains (Qi et Yang 2009) : 25-40 %", verify: true}
+  re_cre: {source: "Bale II IRB fondation 35 % ; severites CMBS 40-50 %", verify: true}
+  re_cons: {source: "ordre de grandeur, plus severe que le bien acheve", verify: true}
+  re_multi: {source: "traite comme l'immobilier commercial", verify: true}
+  cards: {source: "recuperations de 10-20 % apres passage en perte ; plancher Bale III revolving 50 %", verify: true}
+  auto: {source: "perte apres revente du vehicule, 40-60 %", verify: true}
+
+# ---------------------------------------------------------------------------
+# 2. Pertes de long terme (cibles du retour a la moyenne, brique 6b)
+# ---------------------------------------------------------------------------
+longrun:
+  first_year: 1985
+  last_year: 2025          # derniere annee civile complete
+  recent_first_year: 2000  # moyenne « recente » donnee a cote, pour information
+  subtype_first_year: 1992 # sous-types immobiliers declares par toutes les banques depuis 1991
+  perimeter: commercial    # banques commerciales (N, NM, SM), groupes du controle 3f : le meme
+                           # perimetre que l'AR panel, qui donne le niveau des previsions (5d)
+
+# ---------------------------------------------------------------------------
+# 3. Correlation rho (Vasicek un facteur)
+# ---------------------------------------------------------------------------
+rho:
+  min_years: 30            # pas d'estimation en dessous
+  dr_floor: 0.0002         # plancher du taux de defaut implicite annuel (2 points de base) : une
+                           # annee a pertes nulles ou negatives ne peut pas passer dans Phi^-1
+  estimator: probit        # estimateur retenu : variance de Phi^-1(taux de defaut), rho = v / (1 + v)
+  bootstrap:
+    n: 2000                # tirages
+    block_years: 5         # blocs de 5 ans consecutifs (les pertes sont autocorrelees)
+    seed: 20261114
+  region_scope: hors_top100  # series regionales : banques hors top 100 (l'Etat du siege y decrit
+                             # vraiment la geographie des prets ; pas pour une banque nationale)
+  family_scope: toutes       # rho national par famille : toutes les banques commerciales
+  shrink_target: regional_mean  # cible du retrecissement = MOYENNE DES 9 REGIONS (decision Sam, 15/11) :
+                             # le rho national est abaisse par la diversification entre regions, alors
+                             # qu'un pool SRT est geographiquement concentre. Ancien choix : national
+                             # (les deux versions sont calculees et gardees dans les fichiers, pour comparer)
+  rho_min: 0.01              # bornes du rho(region, famille) final
+  rho_max: 0.50
+
+# Correlations reglementaires de Bale (IRB), pour comparaison. Source : Bale II / III, formules de
+# ponderation des risques (entreprises : 0,12 a 0,24 selon la PD ; hypothecaire residentiel : 0,15 ;
+# revolving : 0,04 ; autre clientele de detail : 0,03 a 0,16 ; immobilier commercial volatil : 0,12 a 0,30).
+basel:
+  re: {class: mortgage, low: 0.15, high: 0.15, label: "hypothecaire 0,15"}
+  ci: {class: corporate, low: 0.12, high: 0.24, label: "entreprises 0,12-0,24"}
+  con: {class: retail, low: 0.03, high: 0.16, label: "revolving 0,04 ; autre detail 0,03-0,16"}
+  other: {class: corporate, low: 0.12, high: 0.24, label: "entreprises 0,12-0,24"}
+
+# ---------------------------------------------------------------------------
+# 3 bis. Facteur economique persistant (decision Sam, 15/11) : Z_t = phi Z_{t-1} + racine(1 - phi^2) eta_t
+#    phi = autocorrelation a un an de Phi^-1(taux de defaut annuel) : dans le modele, cette serie est
+#    une fonction lineaire de Z_t, donc son autocorrelation EST phi. Un seul facteur pour toutes les
+#    familles, donc un seul phi : moyenne des 4 familles ponderee par les encours (national,
+#    rho.family_scope). Ecrit par `pricer_params build` dans data/processed/pricer_factor.json.
+# ---------------------------------------------------------------------------
+factor:
+  phi_min: 0.0
+  phi_max: 0.95
+
+# ---------------------------------------------------------------------------
+# 3 ter. Reglages par defaut du pricer Monte Carlo (brique 6b, src/srt_ml/pricer.py).
+#    Chacun peut etre remplace deal par deal (champs de la classe Deal).
+# ---------------------------------------------------------------------------
+pricer:
+  n_sims: 50000              # nombre de trajectoires (jusqu'a max_sims)
+  max_sims: 500000
+  seed: 20261115
+  half_life_years: 2.0       # demi-vie du retour de la perte attendue vers la moyenne de long terme
+  required_yield: 0.10       # rendement annuel exige par l'investisseur (total, pas un spread). A REGLER :
+                             # ordre de grandeur d'un fonds SRT (taux sans risque ~4 % + prime ~6 %)
+  student_df: 5              # degres de liberte de la copule de Student quand elle est choisie
+  student_mixing: year       # variable de melange W tiree chaque annee (year) ou une fois par trajectoire (path)
+  maturity_min: 4            # duree habituelle d'un SRT (avertissement en dehors)
+  maturity_max: 6
+  # --- brique 6c (decisions de Sam sur 6b, 15/11)
+  irr_floor_p5: 0.0          # TRI plancher au 5e centile, saisi par l'investisseur (0 % = « dans 95 % des cas je
+                             # ne perds pas d'argent ») ; -1 = critere desactive
+  irr_floor_level: 0.05      # centile du critere de queue (5e)
+  pool_quality_min: 0.2      # qualite du pool : perte du pool = perte prevue du segment x facteur (1 par defaut)
+  pool_quality_max: 2.0
+  longrun_mode: full         # cible du retour a la moyenne : full = moyenne 1985-2025 (ancre a travers le cycle ;
+                             # le Monte Carlo conserve la moyenne, donc pas de double comptage des crises) ;
+                             # recent = moyenne 2000-2025 (longrun.recent_first_year)
+  guards:
+    small_pool_usd: 250000000    # pool plus petit et nombre de prets non saisi : avertissement (grand pool discutable)
+    weak_family_share: 0.50      # consommation + autres au-dela de 50 % du pool : familles les moins fiables (5d)
+    top_decile_el_multiplier: 1.2
+      # Marge proposee (jamais appliquee d'office) pour une banque du decile le plus risque.
+      # Source : plis 2000-2025 de la brique 5 (bank_forecasts.parquet, lgbm), banques du decile le
+      # plus risque de chaque trimestre : realise / prevu = 1,04 en moyenne, mais 1,13 (2000-06),
+      # 1,18 (2007-10) et 1,16 (2022-25) ; 0,87 (2011-19), 0,65 (Covid). Banques a moins d'un an
+      # d'une faillite : 5,7 % declares contre 3,2 % prevus, soit x 1,8 (5c).
+    near_failure_el_multiplier: 1.8
+    override_ratio: 2.0          # perte saisie > 2 x ou < 1/2 de celle du modele : avertissement
+    override_min_gap: 0.001      # ... si l'ecart depasse aussi 0,10 point de % par an
+    el_cap_pd: 0.99              # PD annuelle maximale (perte attendue / LGD)
+
+# ---------------------------------------------------------------------------
+# 3 quater. Deals d'exemple de la brique 6b (`uv run python -m srt_ml.pricer example`, rapport
+#    docs/pricer_6b.md). Champs = ceux de la classe Deal (src/srt_ml/pricer.py), en FRACTIONS.
+#    Vraies banques (numero FDIC), pools et tranches INVENTES pour l'illustration.
+# ---------------------------------------------------------------------------
+examples_6b:
+  jpm_ci:
+    name: "1. JPMorgan, prets aux entreprises"
+    cert: 628                    # JPMorgan Chase Bank NA (top 100)
+    pool_notional: 2000000000    # 2 Md$
+    shares: {ci: 1.0}
+    regions: {national: 1.0}     # banque nationale : pool reparti sur tout le pays
+    attach: 0.00
+    detach: 0.08
+    maturity: 5
+    coupon: 0.20                 # coupon propose (pour montrer le go / no-go)
+  valley_cre:
+    name: "2. Valley National, immobilier commercial"
+    cert: 9396                   # Valley National Bank (New Jersey, 66 Md$ d'actifs, 58 % d'immobilier commercial)
+    pool_notional: 1000000000    # 1 Md$
+    shares: {re: 1.0}            # le modele ne distingue pas l'immobilier commercial : famille « immobilier »
+    regions: {NJ: 0.5, NY: 0.3, FL: 0.2}   # Etats -> regions (Atlantique centre 80 %, Atlantique sud 20 %)
+    attach: 0.00
+    detach: 0.05
+    maturity: 5
+    coupon: 0.14
+  texas_small:
+    name: "3. Texas Bank, petit pool mixte"
+    cert: 21074                  # Texas Bank (0,95 Md$ d'actifs, hors top 100, decile le plus risque)
+    pool_notional: 150000000     # 150 M$
+    shares: {re: 0.6, ci: 0.3, con: 0.1}
+    attach: 0.00                 # regions non saisies : region du siege (Centre sud-ouest)
+    detach: 0.10
+    maturity: 4
+
+# ---------------------------------------------------------------------------
+# 3 quinquies. Crises rejouees par le pricer (brique 6c, pricer.replay_crises). Annees civiles des
+#    taux de pertes annuels de pricer_annual_rates.parquet (6a).
+# ---------------------------------------------------------------------------
+crises:
+  snl: {label: "Caisses d'epargne et immobilier commercial 1989-1993", short: "Caisses d'epargne", first_year: 1989, last_year: 1993}
+  gfc: {label: "Grande crise financiere 2007-2011", short: "Crise financiere", first_year: 2007, last_year: 2011}
+  covid: {label: "Covid 2020-2022", short: "Covid", first_year: 2020, last_year: 2022}
+
+# Illustrations du rapport docs/pricer_6c.md (report_6c.py)
+examples_6c:
+  quality: [1.0, 0.5, 0.33]          # qualite du pool, deal JPMorgan
+  amortization: [0.0, 0.15, 0.30]    # taux de remboursement annuel des prets sains
+  n_loans: [300, 3000]               # nombre de prets, deal de 150 M$ (Texas Bank)
+
+# ---------------------------------------------------------------------------
+# 4. Exemple chiffre du rapport docs/pricer_6a.md
+# ---------------------------------------------------------------------------
+example:
+  notional: 1000000000     # pool de 1 Md$
+  attach: 0.00
+  detach: 0.08
+  family: ci               # prets aux entreprises, cas type d'un SRT
+  group: hors_top100
+  quantile: 0.99
+  rho_alternatives: [0.05, 0.24]   # autres rho de la figure (bas, et haut = plafond de Bale)

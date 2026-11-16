@@ -1,0 +1,70 @@
+# Brique 6b : pricer Monte Carlo d'une tranche de SRT finance
+Genere par `uv run python -m srt_ml.pricer report` (code : src/srt_ml/pricer.py, report_6b.py ; reglages et deals d'exemple : config/pricer.yaml ; `uv run python -m srt_ml.pricer example` price les 3 deals). Taux en % par an ; pertes de la tranche en % de son nominal ; rendement exige 10 % (total, pas un spread) ; 50 000 trajectoires, graine fixe. Figures : figures/6b_deal_exemple.png, figures/6b_sensibilites.png.
+## 1. Effet de la decision (b) : retrecissement des rho regionaux vers la moyenne des regions
+| | Nouvelle-Angleterre | Pacifique | Montagnes | Centre nord-est | Atlantique sud | Centre nord-ouest | Centre sud-ouest | Centre sud-est | Atlantique centre | moyenne | national |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| rapport, cible = national (ancien) | 1,59 | 1,57 | 1,50 | 1,22 | 1,15 | 1,18 | 1,18 | 0,98 | 0,88 | 1,25 | 1,00 |
+| **rapport, cible = moyenne des regions (retenu)** | 1,73 | 1,66 | 1,59 | 1,40 | 1,33 | 1,30 | 1,30 | 1,11 | 0,96 | 1,38 | 1,00 |
+| rho immobilier : ancien | 0,340 | 0,336 | 0,319 | 0,259 | 0,244 | 0,252 | 0,251 | 0,208 | 0,187 | 0,266 | 0,213 |
+| rho immobilier : retenu | 0,368 | 0,353 | 0,340 | 0,299 | 0,284 | 0,278 | 0,277 | 0,237 | 0,205 | 0,294 | 0,213 |
+| rho entreprises : retenu | 0,144 | 0,138 | 0,133 | 0,117 | 0,111 | 0,108 | 0,108 | 0,093 | 0,080 | 0,115 | 0,083 |
+- Rapport moyen des 9 regions 1,25 -> 1,38 : les rho regionaux montent de 10 % en moyenne (le plus : Centre nord-est et Atlantique sud, mal estimes donc ramenes vers une cible plus haute). « National » ne change pas (pool reparti sur tout le pays). Effet sur le coupon juste : deal 2 15,22 % -> 15,12 % (-11 pb), deal 3 15,91 % -> 15,88 % (-3 pb) ; tranche effacee : 4,57 % -> 5,02 % et 0,92 % -> 1,14 %. Decision (d) : phi = 0,829 (immobilier 0,88, entreprises 0,79, consommation 0,75, autres 0,79 ; data/processed/pricer_factor.json).
+## 2. Methode
+- Contrat : l'investisseur verse le nominal de la tranche, (D - A) x pool ; coupon annuel sur le nominal restant en debut d'annee ; les pertes du pool au-dela de A reduisent ce nominal (capital et coupons futurs perdus) ; le reste est rembourse a l'echeance. Pas d'amortissement du pool ici (option ajoutee en 6c, desactivee par defaut ; voir docs/pricer_6c.md).
+- Perte attendue par famille : annee 1 = `predict_bank` (regle retenue en 5d) ou saisie ; ensuite l'ecart a la perte de long terme du segment (famille x groupe de la banque, 6a) est divise par 2 tous les 2 ans (demi-vie) ; plancher a 0.
+- PD annuelle = perte attendue / LGD. rho de la famille = rho(famille, region) de 6a, pondere par les regions du pool (saisies en regions ou en Etats) ; option rho de Bale (comparaison) ; multiplicateur.
+- Un seul facteur economique pour toutes les familles, persistant : Z(1) ~ N(0, 1), Z(t) = phi Z(t-1) + racine(1 - phi^2) x alea. Chaque Z(t) reste N(0, 1) : la perte attendue de chaque annee est exactement celle de l'etape precedente, mais les mauvaises annees se suivent. Option phi = 0.
+- Perte du pool de l'annee = somme des parts x LGD x Phi((Phi^-1(PD) - racine(rho) Z) / racine(1 - rho)) (pool de grande taille) ; pertes cumulees en % du pool initial ; perte de la tranche = min(max(cumul - A, 0), D - A).
+- Copule de Student : part en defaut = Phi((racine(W) t_nu^-1(PD) - racine(rho) Z) / racine(1 - rho)), W ~ chi2(nu) / nu commune a tous les prets. W est tiree CHAQUE ANNEE : dans la copule elle appartient au tirage qui decide des defauts d'une annee (nos PD sont annuelles), et la persistance est deja portee par Z, estimee sur les donnees ; un W fige pour toute la duree ajouterait une persistance qu'aucune donnee ne regle (option student_mixing = path : deal 1 a 17,68 %, 99e centile du pool 42 %).
+- Coupon juste : la valeur actuelle esperee des flux, au rendement exige y, egale le nominal verse. Flux lineaires en coupon, donc calcul direct : c = (1 - E[nominal final] / (1+y)^T) / somme sur t de E[nominal debut t] / (1+y)^t. Go si coupon propose >= coupon juste (6c ajoute un second critere : TRI au 5e centile >= plancher) ; marge en points de base.
+- TRI de chaque trajectoire par dichotomie vectorisee. Tirages par paires opposees (Z et -Z) : erreur Monte Carlo plus petite sur le coupon. Meme graine = memes resultats ; les sensibilites reutilisent les memes scenarios (courbes lisses).
+- Garde-fous renvoyes comme avertissements : consommation + autres > 50 % du pool ; banque dans le decile le plus risque (marge proposee : pertes x 1,2, mesuree sur les plis 2000-2025 ; top 100 : « non valide ») ; famille hors du domaine d'entrainement ; perte saisie a plus du double ou moins de la moitie du modele ; rho de Bale (comparaison) plus bas que le rho estime ; prevision negative ramenee a 0 ; pool de moins de 250 M$ sans nombre de prets (6c). Tests : tests/test_pricer.py (accord avec la formule fermee de 6a a un an, a 1 % pres).
+## 3. Trois deals d'exemple (vraies banques, pools et tranches inventes)
+- **1. JPMorgan, prets aux entreprises** (JPMORGAN CHASE BANK NA, CERT 628, top 100, 13e sur 111 par le risque, call report du 2026-06-30) : pool 2000 M$, National 100 % ; tranche 0 % - 8 % = 160 M$, 5 ans. entreprises (C&I) 100 % : perte annee 1 0,94 %, long terme 0,73 %, LGD 40 %, rho 0,083 (Bale 0,162).
+- **2. Valley National, immobilier commercial** (VALLEY NATIONAL BANK, CERT 9396, top 100, 86e sur 111 par le risque, call report du 2026-06-30) : pool 1000 M$, Atlantique centre 80 %, Atlantique sud 20 % ; tranche 0 % - 5 % = 50 M$, 5 ans. immobilier 100 % : perte annee 1 0,11 %, long terme 0,49 %, LGD 35 %, rho 0,221 (Bale 0,150).
+- **3. Texas Bank, petit pool mixte** (TEXAS BANK, CERT 21074, hors top 100, 334e sur 4068 par le risque, call report du 2026-06-30) : pool 150 M$, Centre sud-ouest 100 % ; tranche 0 % - 10 % = 15 M$, 4 ans. immobilier 60 % : perte annee 1 0,19 %, long terme 0,30 %, LGD 35 %, rho 0,277 (Bale 0,150) ; entreprises (C&I) 30 % : perte annee 1 1,15 %, long terme 0,85 %, LGD 40 %, rho 0,108 (Bale 0,153) ; consommation 10 % : perte annee 1 0,63 %, long terme 1,79 %, LGD 70 %, rho 0,036 (Bale 0,107).
+| sortie | 1. JPMorgan, prets aux entreprises | 2. Valley National, immobilier commercial | 3. Texas Bank, petit pool mixte |
+|---|---|---|---|
+| perte attendue du pool par annee (% du pool) | 0,94 / 0,88 / 0,83 / 0,80 / 0,78 | 0,11 / 0,22 / 0,30 / 0,36 / 0,40 | 0,52 / 0,55 / 0,57 / 0,58 |
+| perte cumulee du pool : attendue / 95e / 99e centile | 4,23 % / 9,46 % / 13,69 % | 1,39 % / 5,01 % / 9,81 % | 2,22 % / 6,09 % / 10,38 % |
+| **COUPON JUSTE** (± erreur Monte Carlo) | **22,70 %** (± 0,01) | **15,12 %** (± 0,02) | **15,88 %** (± 0,02) |
+| dont remuneration des pertes attendues (coupon juste - rendement exige) | 1270 pb | 512 pb | 588 pb |
+| coupon propose : decision, marge, valeur actuelle nette | 20,00 % : **NO GO**, -270 pb, -13,1 M$ | 14,00 % : **NO GO**, -112 pb, -2,0 M$ | aucun |
+| perte de la tranche sur la duree (% de son nominal) : moyenne | 50,0 % | 24,8 % | 21,8 % |
+| VaR 95 % / 99 % | 100,0 % / 100,0 % | 100,0 % / 100,0 % | 60,9 % / 100,0 % |
+| ES 95 % / 99 % | 100,0 % / 100,0 % | 100,0 % / 100,0 % | 80,9 % / 100,0 % |
+| probabilite de perte totale de la tranche | 9,14 % | 5,02 % | 1,14 % |
+| TRI (au coupon propose, sinon au coupon juste) : moyenne / mediane | 4,4 % / 9,1 % | 7,0 % / 11,2 % | 9,2 % / 11,7 % |
+| TRI : 5e centile / 1er centile | -26,8 % / -44,5 % | -19,3 % / -43,4 % | -4,0 % / -33,1 % |
+| TRI negatif / sous le rendement exige (% des cas) | 23,2 % / 54,5 % | 12,7 % / 39,6 % | 7,5 % / 34,7 % |
+| avertissements | aucun | aucun | top_decile, small_pool |
+- Pertes attendues par annee et par famille, deal 3 (% de l'encours de la famille) : immobilier 0,19 / 0,22 / 0,24 / 0,26 ; entreprises (C&I) 1,15 / 1,06 / 1,00 / 0,96 ; consommation 0,63 / 0,97 / 1,21 / 1,38. Deals 1 et 2 : une seule famille, voir la premiere ligne du tableau. Flux esperes du deal 3 (tranche de 15 M$, coupon juste 15,88 % ; la somme des valeurs actuelles redonne le nominal verse) :
+| annee | perte attendue du pool | perte de la tranche | nominal restant en debut d'annee | coupon | remboursement | flux total | valeur actuelle |
+|---|---|---|---|---|---|---|---|
+| 1 | 0,79 M$ | 0,79 M$ | 15,00 M$ | 2,38 M$ | 0,00 M$ | 2,38 M$ | 2,17 M$ |
+| 2 | 0,83 M$ | 0,82 M$ | 14,21 M$ | 2,26 M$ | 0,00 M$ | 2,26 M$ | 1,87 M$ |
+| 3 | 0,85 M$ | 0,84 M$ | 13,39 M$ | 2,13 M$ | 0,00 M$ | 2,13 M$ | 1,60 M$ |
+| 4 | 0,87 M$ | 0,83 M$ | 12,56 M$ | 1,99 M$ | 11,72 M$ | 13,72 M$ | 9,37 M$ |
+- **Lecture : coupon juste = rendement exige (10 %) + de quoi compenser les pertes attendues : 512 a 1270 pb.** Deals 2 et 3 (15,1 % et 15,9 %) : dans l'ordre de grandeur des SRT de premieres pertes (taux court + 8 a 12 points, de memoire : A VERIFIER). Deal 1 (22,7 %) : trop haut pour un vrai SRT, parce que la tranche est mince pour ce pool : la perte attendue cumulee (4,2 % du pool) mange la moitie des 8 % ; le modele donne la perte de TOUT le portefeuille entreprises de la banque (0,94 % par an), alors qu'un pool SRT est selectionne : c'est le cas d'usage de la perte saisie (pertes attendues divisees par 3, soit 0,31 % la premiere annee : coupon juste 13,8 %).
+## 4. Effet de chaque option (coupon juste et ecart au reglage par defaut ; probabilite que la tranche soit effacee ; 99e centile de la perte cumulee du pool)
+| reglage | 1. JPMorgan, prets aux entreprises | 2. Valley National, immobilier commercial | 3. Texas Bank, petit pool mixte |
+|---|---|---|---|
+| **par defaut** (rho estime, gaussienne, phi 0,83, demi-vie 2 ans) | 22,70 % ; 9,14 % ; 13,7 % | 15,12 % ; 5,02 % ; 9,8 % | 15,88 % ; 1,14 % ; 10,4 % |
+| rho de Bale (comparaison) | 21,57 % (-112 pb) ; 13,30 % ; 19,7 % | 15,44 % (+32 pb) ; 3,40 % ; 7,5 % | 15,91 % (+2 pb) ; 1,10 % ; 10,2 % |
+| copule de Student, nu = 5 | 21,19 % (-150 pb) ; 15,13 % ; 19,8 % | 14,44 % (-67 pb) ; 7,32 % ; 13,3 % | 15,55 % (-33 pb) ; 3,04 % ; 14,9 % |
+| phi = 0 (annees independantes) | 23,32 % (+63 pb) ; 1,64 % ; 8,5 % | 15,62 % (+50 pb) ; 1,48 % ; 5,5 % | 15,97 % (+8 pb) ; 0,06 % ; 6,5 % |
+| demi-vie 1 an | 22,14 % (-55 pb) ; 7,97 % ; 13,2 % | 16,25 % (+113 pb) ; 7,40 % ; 11,6 % | 16,04 % (+16 pb) ; 1,26 % ; 10,7 % |
+| demi-vie 4 ans | 23,19 % (+49 pb) ; 10,28 % ; 14,1 % | 14,05 % (-107 pb) ; 3,15 % ; 8,0 % | 15,75 % (-13 pb) ; 1,05 % ; 10,1 % |
+- **Pour une tranche de premieres pertes, tout ce qui ajoute de la dispersion (rho plus haut, Student, facteur persistant) fait BAISSER le coupon juste et MONTER le risque de queue.** La perte de la tranche est plafonnee a son nominal : les tres mauvaises trajectoires ne coutent pas plus, et il y a en echange plus de trajectoires presque sans perte (resultat classique : tranche « longue correlation », comme la tranche equity d'un CDO ; valide par Sam le 15/11). Pour une tranche mezzanine c'est l'inverse (deal 1 en 6 % - 12 %, rho x 0,5 / 1 / 2 : 10,67 % / 11,37 % / 12,18 %). Le rho de Bale sert donc de COMPARAISON, pas de scenario de precaution ; pour l'immobilier il est plus bas que le notre (0,15 contre 0,22 : avertissement). Demi-vie : effet fort quand la prevision est loin du long terme (deal 2 : 0,11 % prevu contre 0,49 %).
+## 5. Convergence et temps de calcul (deal 3, 20 graines par taille ; ± = ecart type entre graines = erreur Monte Carlo)
+| trajectoires | coupon juste | tranche : VaR 95 % | ES 95 % | VaR 99 % | ES 99 % | pool : VaR 99 % | ES 99 % | temps d'un pricing |
+|---|---|---|---|---|---|---|---|---|
+| 10 000 | 15,877 ± 0,034 | 60,98 ± 0,83 | 81,09 ± 1,00 | 99,96 ± 0,16 | 100,00 ± 0,00 | 10,49 ± 0,31 | 13,87 ± 0,50 | 0,02 s |
+| 50 000 | 15,875 ± 0,016 | 60,77 ± 0,45 | 81,00 ± 0,59 | 100,00 ± 0,00 | 100,00 ± 0,00 | 10,50 ± 0,13 | 13,97 ± 0,22 | 0,03 s |
+| 200 000 | 15,877 ± 0,009 | 60,80 ± 0,21 | 81,00 ± 0,26 | 100,00 ± 0,00 | 100,00 ± 0,00 | 10,52 ± 0,07 | 13,93 ± 0,10 | 0,09 s |
+| 500 000 | 15,878 ± 0,005 | 60,81 ± 0,16 | 81,04 ± 0,15 | 100,00 ± 0,00 | 100,00 ± 0,00 | 10,52 ± 0,03 | 13,94 ± 0,05 | 0,20 s |
+- A 50 000 trajectoires le coupon juste est connu a 1,6 pb pres, les mesures de queue a 0,13 - 0,5 point pres ; l'erreur est divisee par 3 environ a 500 000. VaR et ES 99 % de la tranche valent 100 % a toutes les tailles (tranche effacee dans plus de 1 % des cas). Temps d'un pricing complet (avec TRI) : 0,05 s a 50 000 trajectoires, 0,8 s a 500 000 (0,8 s en Student) ; premier appel : 2,5 s de plus (chargement des modeles) ; les 4 courbes de sensibilite d'un deal (28 pricings) : 0,8 s.
+## Points douteux
+- **Le coupon juste ne remunere pas le risque de queue** : flux ESPERES actualises a un rendement exige fixe. Deux deals de meme perte moyenne mais de queues tres differentes ont le meme coupon ; d'ou le paradoxe de la section 4. A decider : faire dependre le rendement exige de la queue (ES, probabilite d'effacement), ou ajouter un critere sur le 5e centile du TRI.
+- **Niveaux probablement trop hauts** : pertes du portefeuille entier appliquees au pool ; encours constant pendant toute la duree (un vrai pool s'amortit) ; retour vers une moyenne de long terme tiree par 2008-2011 (immobilier du top 100 : 0,49 %, mediane bien plus basse) : le deal 2 depend plus de cette moyenne et de la demi-vie que de la prevision du modele. Rendement exige de 10 % et coupons proposes : choisis pour l'exemple.
+- **Persistance et correlation** : un AR(1) cale sur le retard 1 exagere les retards 2 et 3 (entreprises : 0,40 et 0,06 observes contre 0,69 et 0,57), donc la queue des pertes cumulees sur 5 ans (ecart type du facteur cumule surestime de 17 % en entreprises, 1 % en immobilier) ; Z(1) est tire dans sa loi de long terme alors que la prevision de l'annee 1 connait deja l'etat du cycle (dispersion surestimee) ; rho moyen des regions du pool : ignore la diversification entre regions ; Student utilisee avec un rho estime en gaussien ; pool « de grande taille » discutable pour 150 M$ ; phi corrige du biais de petit echantillon : 0,91. Suites donnees en 6c (docs/pricer_6c.md) : qualite du pool, critere sur le TRI au 5e centile, amortissement, nombre de prets, moyenne 2000-2025, rejeu des crises, controles.

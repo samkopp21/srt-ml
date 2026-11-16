@@ -1,0 +1,218 @@
+"""Brique 8a : precalcule les PETITS fichiers lus par le dashboard (data/dashboard/).
+
+Usage :
+    uv run python scripts/build_dashboard_data.py            # tout (~1 a 2 min)
+    uv run python scripts/build_dashboard_data.py --skip-deal  # sans le deal d'exemple du pricer
+    uv run python scripts/build_dashboard_data.py --out DOSSIER  # ecrit ailleurs (utilise par les tests)
+
+Pourquoi : le panel fait 400 Mo et les previsions hors echantillon 90 Mo. Le dashboard ne doit lire
+que des fichiers de quelques centaines de Ko pour que chaque page s'affiche en moins de 2 secondes
+(et pour pouvoir le mettre en ligne avec des donnees allegees). A relancer apres chaque mise a jour
+des donnees et chaque reentrainement (`production train`) ; le bouton « Update data » le fait.
+
+Fichiers ecrits (tous en Parquet sauf meta.json et example_deal.json) :
+    meta.json                  horodatages (FDIC, FRED, modele), date de construction, versions
+    losses_history.parquet     taux de pertes Fed par taille 1985 -> (date, series, value), % annualise
+    group_forecast.parquet     prevision a 1 an par groupe (ponderee par les encours) + realise recent
+    banks_latest.parquet       une ligne par banque du dernier trimestre : predict_bank + chiffres FDIC
+    bank_index.parquet         toutes les banques du panel (recherche par nom / CERT), dernier trimestre
+    state_forecast.parquet     prevision ponderee par les encours par Etat du siege (carte)
+    macro.parquet              chomage, Fed funds, taux 2 et 10 ans, prix immobiliers (2000 ->)
+    model_metrics.parquet      metriques par banque hors echantillon, par periode et par annee
+    model_dollar_series.parquet  previsions agregees en dollars par modele, groupe, trimestre (+ AR panel)
+    feature_catalog.parquet    les variables du modele (config/features.yaml)
+    example_deal.json / example_deal_paths.parquet   deal d'exemple price (page de style)
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / "data" / "dashboard"
+
+FRED_SIZE = {"CORALT100S": "top100", "CORALOBS": "hors_top100", "CORALACBS": "toutes"}
+MACRO = {"UNRATE": "Unemployment rate", "FEDFUNDS": "Fed funds rate", "GS2": "2-year Treasury",
+         "GS10": "10-year Treasury", "USSTHPI": "House price index (FHFA)"}
+FDIC_FIELDS = ["CERT", "ASSET", "LNLSGR", "DEP", "EQ", "NCLNLS", "NTLNLSQ", "NTLNLSQR", "RBC1AAJ", "RBCT1CER",
+               "NETINCQ", "BKCLASS"]
+# Deal d'exemple de la page de style = deal 3 de 6b (config/pricer.yaml, examples_6b.texas_small) :
+# tranche effacee dans ~1 % des cas, donc VaR 95 / VaR 99 / ES 99 distinctes et lisibles sur le graphique
+# (avec le deal 2, Valley, elles valent toutes 100 %).
+EXAMPLE_DEAL = "texas_small"
+
+
+def _write(df: pd.DataFrame, name: str) -> None:
+    df.to_parquet(OUT / name, index=False)
+    print(f"  {name:32s} {len(df):>7,} lignes  {(OUT / name).stat().st_size / 1024:>8.0f} Ko")
+
+
+def _manifest(path: Path) -> dict:
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+def build_meta() -> dict:
+    from srt_ml import production as PR
+    fdic = _manifest(ROOT / "data" / "raw" / "fdic" / "manifest.json")
+    fred = _manifest(ROOT / "data" / "raw" / "fred" / "manifest.json")
+    market = _manifest(ROOT / "data" / "raw" / "market" / "manifest.json")
+    model = json.loads((PR.MODEL_DIR / "lgbm_total.json").read_text(encoding="utf-8"))
+    last, decision = PR.latest_decision_date()
+    import plotly
+    import streamlit
+    return {
+        "built_at": pd.Timestamp.now().isoformat(timespec="seconds"),
+        "fdic": {"updated_at": fdic.get("updated_at"), "latest_quarter": fdic.get("latest_quarter")},
+        "fred": {"updated_at": fred.get("updated_at"), "n_series": fred.get("n_series_ok")},
+        "market": {"updated_at": market.get("updated_at")},
+        "panel": {"last_quarter": str(last.date()), "decision_date": str(decision.date())},
+        "model": {"name": model["name"], "family": "LightGBM", "trained_at": model["trained_at"],
+                  "train_limit": model["train_limit"], "n_trees": model["n_trees"],
+                  "n_train": model["n_train"], "lightgbm": model.get("lightgbm")},
+        "versions": {"streamlit": streamlit.__version__, "plotly": plotly.__version__},
+    }
+
+
+def build_losses_history() -> pd.DataFrame:
+    from srt_ml import data_fred
+    d = data_fred.load(list(FRED_SIZE))
+    d = d.assign(series=d["series_id"].map(FRED_SIZE), date=pd.to_datetime(d["date"]))
+    return d[["date", "series", "series_id", "value"]].dropna().sort_values(["series", "date"])
+
+
+def build_macro() -> pd.DataFrame:
+    from srt_ml import data_fred
+    d = data_fred.load(list(MACRO))
+    d = d.assign(label=d["series_id"].map(MACRO), date=pd.to_datetime(d["date"]))
+    return d[d["date"] >= "2000-01-01"][["date", "series_id", "label", "value"]].dropna()
+
+
+def build_banks() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """(banks_latest, state_forecast, group_forecast)."""
+    from srt_ml import data_fdic
+    from srt_ml import pricer as PX
+    from srt_ml import production as PR
+    t = PR.bank_table().copy()
+    q = t["REPDTE"].max()
+    f = data_fdic.load(FDIC_FIELDS, start=str(q.date()), end=str(q.date())).drop(columns=["REPDTE"], errors="ignore")
+    t = t.merge(f.astype({"CERT": t["CERT"].dtype}), on="CERT", how="left", validate="one_to_one")
+    t["region"] = t["STALP"].map(PX._state_to_region())
+    t["npl_ratio"] = 100 * t["NCLNLS"] / t["LNLSGR"].where(t["LNLSGR"] > 0)
+    t["equity_ratio"] = 100 * t["EQ"] / t["ASSET"].where(t["ASSET"] > 0)
+    banks = t
+
+    dom = banks[banks["in_total"].fillna(False) & banks["LNLSGR"].gt(0) & banks["loss_total"].notna()]
+    w = dom.assign(num=dom["loss_total"] * dom["LNLSGR"], rnum=dom["NTLNLSQR"] * dom["LNLSGR"])
+    # Deux perimetres : toutes les banques (carte dominee par les banques de cartes de credit, sieges
+    # en Virginie, Utah, Delaware, Dakota du Sud) et hors top 100 (expositions locales).
+    parts = []
+    for scope, x in (("toutes", w), ("hors_top100", w[w["group"] == "hors_top100"])):
+        st_ = x.groupby("STALP").agg(num=("num", "sum"), rnum=("rnum", "sum"), loans=("LNLSGR", "sum"),
+                                     n_banks=("CERT", "size"), n_top_decile=("top_decile_all", "sum")).reset_index()
+        st_["forecast"] = st_["num"] / st_["loans"]
+        st_["realized_q"] = st_["rnum"] / st_["loans"]
+        parts.append(st_.drop(columns=["num", "rnum"]).assign(scope=scope))
+    state = pd.concat(parts, ignore_index=True)
+
+    rows = []
+    for g, x in [("top100", w[w["group"] == "top100"]), ("hors_top100", w[w["group"] == "hors_top100"]), ("toutes", w)]:
+        rows.append({"group": g, "forecast": x["num"].sum() / x["LNLSGR"].sum(),
+                     "realized_q": x["rnum"].sum() / x["LNLSGR"].sum(), "loans": x["LNLSGR"].sum(),
+                     "n_banks": len(x), "quarter": q})
+    return banks, state, pd.DataFrame(rows)
+
+
+def build_bank_index(banks: pd.DataFrame) -> pd.DataFrame:
+    from srt_ml import production as PR
+    last = PR.last_quarter_by_bank().rename("last_quarter").reset_index()
+    inst = pd.read_parquet(ROOT / "data" / "raw" / "fdic" / "institutions.parquet",
+                           columns=["CERT", "NAME", "STALP", "CITY", "ACTIVE", "ASSET"])
+    inst = inst.astype({"CERT": "int64"}).drop_duplicates("CERT")
+    idx = last.astype({"CERT": "int64"}).merge(inst, on="CERT", how="left")
+    idx["in_latest"] = idx["CERT"].isin(banks["CERT"].astype("int64"))
+    idx["label"] = idx["NAME"].fillna("?") + " (" + idx["STALP"].fillna("?") + ") - CERT " + idx["CERT"].astype(str)
+    return idx.sort_values(["in_latest", "ASSET"], ascending=[False, False])
+
+
+def build_model_metrics() -> tuple[pd.DataFrame, pd.DataFrame]:
+    from srt_ml import evaluation as E
+    fc = E.load_forecasts()
+    weights = pd.read_parquet(E.P.OUT_FILE, columns=["CERT", "REPDTE", E.WEIGHT])
+    m = pd.concat([E.bank_metrics(fc, weights, by="period").assign(by="period"),
+                   E.bank_metrics(fc, weights, by="year").assign(by="year")], ignore_index=True)
+    s = E.dollar_series(fc)
+    ar = pd.read_parquet(E.DATA_PROCESSED / "ar_panel_forecasts.parquet")
+    ar = ar[ar["model"] == "ar_panel"][["model", "group", "REPDTE", "forecast", "realized"]]
+    s = E.floor_aggregate(pd.concat([s, ar], ignore_index=True))
+    return m, s
+
+
+def build_feature_catalog() -> pd.DataFrame:
+    from srt_ml import panel as P
+    cfg = yaml.safe_load((ROOT / "config" / "features.yaml").read_text(encoding="utf-8"))["features"]
+    used = set(P.feature_columns())
+    rows = [{"feature": k, "group": v.get("group"), "definition_fr": v.get("definition"),
+             "source": v.get("source"), "lag_quarters": v.get("lag"), "first_year": v.get("first_year"),
+             "in_model": k in used} for k, v in cfg.items()]
+    return pd.DataFrame(rows)
+
+
+def build_example_deal() -> None:
+    from srt_ml import pricer as PX
+    from srt_ml.config import ROOT as R0
+    cfg = yaml.safe_load((R0 / "config" / "pricer.yaml").read_text(encoding="utf-8"))["examples_6b"][EXAMPLE_DEAL]
+    name = cfg.pop("name")
+    res = PX.price_deal(PX.Deal(**cfg))
+    paths = res.paths
+    keep = [c for c in ("tranche_loss", "pool_loss", "irr") if c in paths]
+    pd.DataFrame({c: np.asarray(paths[c], dtype=float) for c in keep}).to_parquet(
+        OUT / "example_deal_paths.parquet", index=False)
+
+    def clean(d):
+        return {k: (float(v) if isinstance(v, (int, float, np.floating, np.integer)) else str(v))
+                for k, v in dict(d).items()}
+
+    out = {"name": name, "deal": cfg, "fair_coupon": float(res.fair_coupon), "verdict": str(res.verdict),
+           "margin_bp": None if res.margin_bp is None else float(res.margin_bp),
+           "tranche": clean(res.tranche), "pool": clean(res.pool), "irr": clean(res.irr),
+           "warnings": list(res.warning_codes)}
+    (OUT / "example_deal.json").write_text(json.dumps(out, indent=1, default=str), encoding="utf-8")
+    print(f"  example_deal.json / _paths.parquet  ({len(paths['tranche_loss']):,} trajectoires, "
+          f"coupon juste {res.fair_coupon:.2%})")
+
+
+def main(argv: list[str]) -> None:
+    global OUT
+    if "--out" in argv:                      # dossier de sortie (tests : dossier temporaire)
+        OUT = Path(argv[argv.index("--out") + 1])
+    t0 = time.time()
+    OUT.mkdir(parents=True, exist_ok=True)
+    print(f"Construction des fichiers du dashboard -> {OUT}")
+    meta = build_meta()
+    _write(build_losses_history(), "losses_history.parquet")
+    _write(build_macro(), "macro.parquet")
+    banks, state, group = build_banks()
+    _write(banks, "banks_latest.parquet")
+    _write(state, "state_forecast.parquet")
+    _write(group, "group_forecast.parquet")
+    _write(build_bank_index(banks), "bank_index.parquet")
+    metrics, dollars = build_model_metrics()
+    _write(metrics, "model_metrics.parquet")
+    _write(dollars, "model_dollar_series.parquet")
+    _write(build_feature_catalog(), "feature_catalog.parquet")
+    if "--skip-deal" not in argv:
+        build_example_deal()
+    meta["build_seconds"] = round(time.time() - t0, 1)
+    (OUT / "meta.json").write_text(json.dumps(meta, indent=1, default=str), encoding="utf-8")
+    print(f"Termine en {time.time() - t0:.0f} s")
+
+
+if __name__ == "__main__":
+    main(sys.argv)

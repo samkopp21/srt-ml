@@ -1,0 +1,42 @@
+[project]
+name = "srt-ml"
+version = "0.1.0"
+description = "Forecasting US bank loan losses by bank size, SRT first-loss tranche pricer, KRE vs SPY signal (emlyon ML course project)"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "pandas>=2.2",
+    "numpy>=1.26",
+    "pyarrow==26.0.0",
+    "requests>=2.32",
+    "python-dotenv>=1.0",
+    "pyyaml>=6.0",
+    "yfinance>=0.2.50",
+    "scikit-learn>=1.5",
+    "lightgbm>=4.3",
+    "scipy>=1.13",
+    "matplotlib>=3.9",
+    "plotly>=5.22",
+    "streamlit>=1.36",
+    "tqdm>=4.66",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.2",
+    "jupyter>=1.0",
+    "ruff>=0.5",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/srt_ml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 110
