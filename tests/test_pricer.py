@@ -210,8 +210,8 @@ def w_needed(r: dict) -> bool:
 
 def test_go_no_go_and_margin():
     fair = PX.price(manual()).fair_coupon
-    # irr_floor=-1 : critere de queue desactive (6c), on teste ici le seul critere du coupon juste
-    high, low = PX.price(manual(coupon=fair + 0.02, irr_floor=-1.0)), PX.price(manual(coupon=fair - 0.01, irr_floor=-1.0))
+    # Decision 8b : critere de queue desactive par defaut, seul le coupon juste decide.
+    high, low = PX.price(manual(coupon=fair + 0.02)), PX.price(manual(coupon=fair - 0.01))
     assert high.go is True and high.margin_bp == pytest.approx(200.0) and high.npv > 0
     assert low.go is False and low.margin_bp == pytest.approx(-100.0) and low.npv < 0
     none = PX.price(manual())
@@ -334,7 +334,8 @@ def test_invalid_inputs():
                 dict(lgd={"ci": 0.0}), dict(pool_notional=0), dict(copula="student", student_df=1), dict(phi=1.0),
                 dict(group="moyenne"), dict(el_multiplier=-1.0), dict(rho_override={"ci": 1.0}),
                 dict(amortization=1.0), dict(amortization=-0.1), dict(pool_quality=0.1), dict(pool_quality=2.5),
-                dict(longrun_mode="mediane"), dict(n_loans=0), dict(n_loans=12.5)):
+                dict(longrun_mode="mediane"), dict(n_loans=0), dict(n_loans=12.5),
+                dict(irr_floor=-1.1), dict(irr_floor=float("nan")), dict(irr_floor=float("inf"))):
         with pytest.raises(ValueError):
             PX.price(manual(**bad))
     with pytest.raises(ValueError):                              # ni banque ni perte saisie

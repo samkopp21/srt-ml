@@ -1,4 +1,5 @@
 # Brique 6c : decisions de Sam sur 6b, rejeu des crises, controles de coherence
+Mise a jour 8b (16/11/2026, decision Sam) : `Deal.tail_enabled=False` par defaut. Le critere de queue est optionnel ; `tail_coupon` reste calcule pour information au plancher `irr_floor` (0 % par defaut). Le rapport ci-dessous decrit les essais historiques de 6c avec le critere actif.
 Genere par `uv run python -m srt_ml.pricer report6c` (code : src/srt_ml/pricer.py, report_6c.py ; reglages : config/pricer.yaml ; tests : tests/test_pricer_6c.py). Memes 3 deals que docs/pricer_6b.md, rendement exige 10 %, 50 000 trajectoires. Figure : figures/6c_rejeu_crises.png. Fonction unique pour le dashboard : `PX.price_deal(deal)` (documentee en tete de pricer.py).
 ## 1. Effet des decisions a a f (un reglage change a la fois ; ecart au reglage de 6b entre parentheses)
 | reglage | 1. JPMorgan, prets aux entreprises | 2. Valley National, immobilier commercial | 3. Texas Bank, petit pool mixte |

@@ -131,7 +131,8 @@ pricer:
   maturity_max: 6
   # --- brique 6c (decisions de Sam sur 6b, 15/11)
   irr_floor_p5: 0.0          # TRI plancher au 5e centile, saisi par l'investisseur (0 % = « dans 95 % des cas je
-                             # ne perds pas d'argent ») ; -1 = critere desactive
+                             # ne perds pas d'argent »). Informatif par defaut : Deal.tail_enabled=False.
+                             # Decision 8b : activation explicite requise ; -1 force la desactivation.
   irr_floor_level: 0.05      # centile du critere de queue (5e)
   pool_quality_min: 0.2      # qualite du pool : perte du pool = perte prevue du segment x facteur (1 par defaut)
   pool_quality_max: 2.0

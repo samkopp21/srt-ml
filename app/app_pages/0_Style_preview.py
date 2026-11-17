@@ -1,6 +1,6 @@
 """Style preview (brique 8a, TEMPORARY: to be removed in 8d).
 
-Four real charts of the project in the final style, to be validated by Sam before 8b:
+Four real charts of the project in the final style, validated by Sam before 8b:
 key-figure tiles, loss history by size with crises, US map of forecast losses, tranche loss
 distribution of an example deal (price_deal, pre-computed) with expected loss, VaR and ES.
 Plus the dense table style and the colour palette. Switch Light mode in the sidebar to check both themes.
@@ -14,7 +14,7 @@ import streamlit as st
 from lib import charts as C
 from lib import components, data, theme
 
-components.page_head("Style preview", "Temporary page to validate the final look before 8b (removed in 8d). "
+components.page_head("Style preview", "Validated visual reference (removed in 8d). "
                      "Switch Light mode in the sidebar to check the projection theme.")
 if not components.require_data():
     st.stop()
@@ -49,6 +49,8 @@ C.kpi_tiles([
     C.Tile("Riskiest decile", f"{int(dom['top_decile_all'].sum()):,}", "banks", "m", "flagged by the model"),
     C.Tile("Loans covered", f"{dom['LNLSGR'].sum() / 1e9:,.1f}", "$tn", "s", "gross loans"),
 ])
+with st.expander("How is the aggregate forecast calculated?"):
+    st.write(data.AGGREGATE_FORECAST_HELP)
 
 # ---------------------------------------------------------------------------- 2. history
 components.section("Loss history by bank size", "Federal Reserve series, seasonally adjusted")
@@ -63,21 +65,25 @@ C.show(fig, key="hist")
 # ---------------------------------------------------------------------------- 3. map + 4. tranche
 left, right = st.columns([1.12, 1], gap="medium")
 with left:
-    components.section("Forecast losses by state", "headquarters state, loan-weighted")
+    components.section("Forecast losses by state", "headquarters state")
     scope = st.segmented_control("Scope", ["hors_top100", "toutes"], key="sp_scope", default="hors_top100",
                                  format_func={"hors_top100": "Smaller banks", "toutes": "All banks"}.get,
                                  label_visibility="collapsed") or "hors_top100"
-    sf = data.state_forecast(scope).assign(loans_bn=lambda d: d["loans"] / 1e6)
+    aggregation = st.segmented_control(
+        "State statistic", ["median", "weighted"], key="sp_state_statistic", default="median",
+        format_func={"median": "Median bank", "weighted": "Loan-weighted mean"}.get,
+    ) or "median"
+    statistic_label = "Median bank" if aggregation == "median" else "Loan-weighted mean"
+    sf = data.state_forecast(scope, aggregation).assign(loans_bn=lambda d: d["loans"] / 1e6)
     fig = C.choropleth_us(
         sf, "STALP", "forecast", title="Next-year loss rate by state",
-        subtitle=f"{'Smaller banks' if scope == 'hors_top100' else 'All banks'}, % of loans, next 4 quarters",
+        subtitle=f"{statistic_label} · {'smaller banks' if scope == 'hors_top100' else 'all banks'} · %, next 4 quarters",
         hover_cols={"n_banks": ("Banks", ",.0f"), "loans_bn": ("Loans $bn", ",.1f")},
         source="FDIC call reports, SRT-ML LightGBM forecasts", height=402)
     C.show(fig, key="map")
-    if scope == "toutes":
-        components.note("All banks: card lenders headquartered in Virginia, Utah, Delaware and South Dakota "
-                        "dominate their state. The colour scale is capped at the 95th percentile; tooltips show "
-                        "exact values.", "warn")
+    components.note("The median gives every bank equal weight. The loan-weighted mean can be dominated "
+                    "by large card lenders, including in Nevada, Utah and South Dakota. Headquarters are "
+                    "not loan locations. The colour scale is capped at the 95th percentile; tooltips show exact values.")
 
 with right:
     deal, paths = data.example_deal()
@@ -102,9 +108,10 @@ C.kpi_tiles([
     C.Tile("Expected tranche loss", f"{tr['mean'] * 100:.1f}", "%", "m", "of tranche notional"),
     C.Tile("VaR 95 / ES 95", f"{tr['var95'] * 100:.0f} / {tr['es95'] * 100:.0f}", "%", "m", "of tranche notional"),
     C.Tile("Wipe-out probability", f"{tr['prob_wipeout'] * 100:.2f}", "%", "m", "tranche fully lost", "alert"),
-    C.Tile("Verdict", "GO" if deal["verdict"] == "GO" else ("NO GO" if deal["verdict"] == "NO GO" else "NO COUPON"),
-           "", "m", "no coupon proposed: fair coupon only" if deal["verdict"] not in ("GO", "NO GO") else "",
-           "go" if deal["verdict"] == "GO" else ("alert" if deal["verdict"] == "NO GO" else "")),
+    C.Tile("Verdict", "Fair coupon only" if d.get("coupon") is None else
+           ("GO" if deal["verdict"] == "GO" else "NO-GO"), "", "s",
+           "No coupon proposed" if d.get("coupon") is None else f"Margin {deal['margin_bp']:+.0f} bp",
+           "" if d.get("coupon") is None else ("go" if deal["verdict"] == "GO" else "alert")),
 ])
 
 # ---------------------------------------------------------------------------- table style
@@ -123,7 +130,7 @@ components.html_table(t, {"Assets $bn": "{:,.0f}", "Loans $bn": "{:,.0f}", "Loss
 components.section("Colour meaning", "fixed across the whole application")
 tk = theme.tokens()
 sw = [("Highlighted series / retained model", tk["amber"]), ("Real estate", tk["blue"]),
-      ("Commercial & industrial", tk["amber"]), ("Consumer", tk["teal"]), ("Other loans", tk["violet"]),
+      ("Commercial & industrial", tk["terracotta"]), ("Consumer", tk["teal"]), ("Other loans", tk["violet"]),
       ("Reference / benchmark / naive", tk["gray"]), ("GO / favourable (only)", tk["green"]),
       ("Alert / wipe-out / crisis (only)", tk["red"])]
 st.html("<div style='display:flex;flex-wrap:wrap;gap:8px 22px'>" + "".join(

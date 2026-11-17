@@ -31,7 +31,7 @@ TOKENS = {
         "line": "#262a30", "line_soft": "#1c2026", "grid": "rgba(255,255,255,0.055)",
         "text": "#c4c8ce", "head": "#e8eaed", "muted": "#6f7680",
         "amber": "#f2a541", "blue": "#5b9bd5", "teal": "#3fb6a8", "violet": "#a78bfa", "gray": "#8a9099",
-        "green": "#4cc38a", "red": "#e05252",
+        "terracotta": "#c68b73", "green": "#4cc38a", "red": "#e05252",
         "crisis_fill": "rgba(138,144,153,0.10)", "on_accent": "#0b0d10",
         "seq": ["#2a2a27", "#4a3d29", "#73562b", "#a8742e", "#e0993c", "#f6c27a"],
     },
@@ -40,14 +40,14 @@ TOKENS = {
         "line": "#d5d9de", "line_soft": "#e6e8ec", "grid": "rgba(15,18,22,0.075)",
         "text": "#2a2f36", "head": "#0f1216", "muted": "#5c636d",
         "amber": "#c97d12", "blue": "#2f72b8", "teal": "#14897d", "violet": "#7457d9", "gray": "#6f7680",
-        "green": "#1f8f5a", "red": "#c83a3a",
+        "terracotta": "#a65f42", "green": "#1f8f5a", "red": "#c83a3a",
         "crisis_fill": "rgba(111,118,128,0.11)", "on_accent": "#ffffff",
         "seq": ["#f3efe8", "#efd9b4", "#e6b56d", "#d08f2c", "#a8680f", "#6e4306"],
     },
 }
 
 # Fixed colour per loan family (same everywhere in the app) and per role
-FAMILY_COLOR_KEY = {"re": "blue", "ci": "amber", "con": "teal", "other": "violet"}
+FAMILY_COLOR_KEY = {"re": "blue", "ci": "terracotta", "con": "teal", "other": "violet"}
 FAMILY_LABELS = {"re": "Real estate", "ci": "Commercial & industrial", "con": "Consumer", "other": "Other"}
 GROUP_LABELS = {"top100": "Top 100 banks", "hors_top100": "Smaller banks", "toutes": "All banks"}
 MODEL_LABELS = {"lgbm": "LightGBM", "rf": "Random forest", "lasso": "LASSO", "naive": "Naive",
@@ -218,10 +218,37 @@ table.srt-table tr:hover td { background: var(--srt-panel-2); }
   background: var(--srt-panel) !important; border-color: var(--srt-line) !important; border-radius: 0 !important; }
 .stApp input, .stApp textarea, [data-baseweb="select"] span, [data-baseweb="select"] div {
   color: var(--srt-head) !important; -webkit-text-fill-color: var(--srt-head); }
+/* React Aria widgets (newer Streamlit releases), alongside the Base Web selectors above. */
+[data-testid="stSelectbox"] [role="group"], [data-testid="stMultiSelect"] [role="group"],
+[data-testid="stNumberInputContainer"] {
+  background: var(--srt-panel) !important; border-color: var(--srt-line) !important; border-radius: 0 !important; }
+[data-testid="stSelectbox"] [role="group"][data-focus-within],
+[data-testid="stMultiSelect"] [role="group"][data-focus-within],
+[data-testid="stNumberInputContainer"]:focus-within { border-color: var(--srt-amber) !important; }
+[data-testid="stSelectbox"] [role="group"] button, [data-testid="stMultiSelect"] [role="group"] button,
+[data-testid="stNumberInputStepDown"], [data-testid="stNumberInputStepUp"] {
+  background: var(--srt-panel) !important; color: var(--srt-head) !important; border-radius: 0 !important; }
+[data-testid="stNumberInputStepDown"]:hover:not(:disabled),
+[data-testid="stNumberInputStepUp"]:hover:not(:disabled) { background: var(--srt-panel-2) !important; }
+[data-testid="stNumberInputStepDown"]:disabled, [data-testid="stNumberInputStepUp"]:disabled,
+[data-testid="stNumberInputField"]:disabled {
+  color: var(--srt-muted) !important; -webkit-text-fill-color: var(--srt-muted); }
+[data-testid="stSelectbox"] input::placeholder, [data-testid="stMultiSelect"] input::placeholder {
+  color: var(--srt-muted) !important; -webkit-text-fill-color: var(--srt-muted); opacity: 1; }
+[data-testid="stCheckbox"] > label > div:first-of-type {
+  background: var(--srt-panel) !important; border-color: var(--srt-muted) !important; }
+[data-testid="stCheckbox"] > label[data-selected="true"] > div:first-of-type {
+  background: var(--srt-amber) !important; border-color: var(--srt-amber) !important; }
+[data-testid="stRadioOption"] > div > div:first-child {
+  background: var(--srt-panel) !important; box-shadow: inset 0 0 0 1px var(--srt-muted); }
+[data-testid="stRadioOption"][data-selected="true"] > div > div:first-child {
+  background: var(--srt-amber) !important; box-shadow: none; }
 [data-baseweb="popover"] > div, [data-baseweb="menu"], [data-baseweb="popover"] ul, [role="listbox"] {
   background: var(--srt-panel) !important; border: 1px solid var(--srt-line) !important; border-radius: 0 !important; }
 [data-baseweb="popover"] li, [role="option"] { color: var(--srt-text) !important; background: transparent; }
 [data-baseweb="popover"] li:hover, [role="option"]:hover, [role="option"][aria-selected="true"] { background: var(--srt-panel-2) !important; }
+[role="option"][data-focused="true"] { background: var(--srt-panel-2) !important; }
+[role="option"] [data-item-hl] { color: var(--srt-text) !important; }
 [data-baseweb="tooltip"] > div, [data-testid="stTooltipContent"] { background: var(--srt-panel) !important; color: var(--srt-text) !important;
   border: 1px solid var(--srt-line); border-radius: 0 !important; }
 [data-testid="stExpander"] details { border: 1px solid var(--srt-line) !important; border-radius: 0 !important; background: var(--srt-panel); }
@@ -239,7 +266,6 @@ table.srt-table tr:hover td { background: var(--srt-panel-2); }
 _LIGHT_EXTRA = """
 /* light mode: Streamlit widgets were themed dark by config.toml, re-skin the remaining parts */
 [data-baseweb="checkbox"] [role="checkbox"], label[data-baseweb="checkbox"] > div:first-child { border-color: var(--srt-line) !important; }
-[data-testid="stSidebar"] [data-baseweb="checkbox"] div[class] { }
 .stSlider [data-baseweb="slider"] div[role="slider"] { background: var(--srt-amber) !important; }
 .stApp svg[data-testid="stIconMaterial"], .stApp span[data-testid="stIconMaterial"] { color: var(--srt-muted) !important; }
 """

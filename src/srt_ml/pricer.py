@@ -15,11 +15,11 @@ LA FONCTION A APPELER DEPUIS LE DASHBOARD (brique 8) : price_deal
 
 price_deal(deal) renvoie un PricingResult qui contient TOUT :
     res.fair_coupon, res.fair_coupon_se      coupon juste et son erreur Monte Carlo
-    res.verdict                              "GO", "NO GO" ou "SANS COUPON" (aucun coupon propose)
+    res.verdict                              "GO", "NO-GO" ou "Fair coupon only" (aucun coupon propose)
     res.go, res.go_fair, res.go_tail         les deux criteres : coupon propose >= coupon juste ET
-                                             TRI au 5e centile >= plancher de l'investisseur (irr_floor)
+                                             TRI au 5e centile >= plancher SI tail_enabled=True (defaut False)
     res.tail_coupon, res.min_coupon          coupon minimal qui satisfait le critere de queue ; le plus
-                                             grand des deux = coupon minimal pour un GO
+                                             grand des deux si tail_enabled, sinon coupon juste = minimum pour GO
     res.margin_bp, res.npv                   marge sur le coupon juste (pb), valeur actuelle nette
     res.tranche, res.pool, res.irr           metriques : pertes de la tranche (moyenne, VaR, ES,
                                              probabilite d'effacement), du pool, loi du TRI
@@ -46,14 +46,15 @@ s'amortit pas ; option amortization (6c) : les prets sains sont rembourses a ce 
 les pertes sont alors calculees sur l'encours RESTANT. Les remboursements reduisent la part gardee
 par la banque (amortissement sequentiel) : la tranche de l'investisseur, elle, ne s'amortit pas.
 
-OPTIONS AJOUTEES EN 6c (decisions de Sam sur 6b ; toutes desactivees par defaut sauf le plancher de TRI)
+OPTIONS AJOUTEES EN 6c (decision 8b : critere de queue optionnel, DESACTIVE par defaut)
 ---------------------------------------------------------------------------------------------------------
 - pool_quality (0,2 a 2 ; 1 par defaut) : perte attendue du pool = perte prevue du SEGMENT x ce
   facteur (prevision du modele et perte de long terme). Un pool SRT est selectionne, souvent meilleur
   que la moyenne du bilan. Une perte saisie a la main (el_year1, longrun) n'est PAS multipliee : elle
   decrit deja le pool.
-- irr_floor (0 % par defaut) : deuxieme critere de decision. GO seulement si le coupon propose est
-  au moins le coupon juste ET si le TRI au 5e centile est au moins ce plancher. -1 = critere desactive.
+- tail_enabled (False par defaut) : active le deuxieme critere, TRI au 5e centile >= irr_floor.
+  irr_floor vaut 0 % par defaut ; le coupon minimal de queue reste calcule pour information meme
+  quand le critere est desactive. L'ancien irr_floor=-1 force la desactivation (information a 0 %).
 - longrun_mode : full (moyenne 1985-2025, par defaut : ancre a travers le cycle) ou recent (2000-2025).
 - amortization : taux de remboursement annuel des prets sains (0 par defaut).
 - n_loans : nombre de prets du pool (petits pools). Les defauts de l'annee sont alors tires dans une
@@ -179,7 +180,8 @@ class Deal:
     - pool_quality : qualite du pool, de 0,2 a 2 (1 = le pool ressemble au portefeuille de la
       banque ; 0,5 = pool selectionne, deux fois moins de pertes). Multiplie la prevision du modele
       et la perte de long terme du segment, PAS les valeurs saisies (el_year1, longrun) ;
-    - irr_floor : TRI plancher au 5e centile (defaut 0 % ; -1 = critere desactive) ;
+    - tail_enabled : active le critere de queue (False par defaut, decision 8b) ;
+    - irr_floor : TRI plancher au 5e centile, informatif si inactif (0 % ; -1 = desactive, info a 0 %) ;
     - longrun_mode : full (moyenne 1985-2025) ou recent (moyenne 2000-2025) ;
     - amortization : part des prets sains remboursee chaque annee (0 = pas d'amortissement) ;
     - n_loans : nombre de prets du pool (None = pool de grande taille) : tirage binomial des defauts."""
@@ -210,6 +212,7 @@ class Deal:
     amortization: float = 0.0
     pool_quality: float = 1.0
     irr_floor: float | None = None
+    tail_enabled: bool = False
     longrun_mode: str | None = None
     n_loans: int | None = None
     name: str = ""
@@ -246,11 +249,11 @@ class PricingResult:
     - paths : trajectoires gardees pour les graphiques : pool_loss, tranche_loss, irr ;
     - seconds : temps de calcul.
     Ajouts de la brique 6c
-    - irr_floor : TRI plancher au 5e centile (None = critere desactive) ; tail_coupon : coupon
-      minimal qui met le 5e centile du TRI au-dessus du plancher ; min_coupon = le plus grand du
-      coupon juste et de tail_coupon = coupon minimal pour un GO ;
+    - irr_floor : TRI plancher au 5e centile ; tail_enabled : False par defaut ; tail_coupon : coupon
+      minimal qui met le 5e centile du TRI au-dessus du plancher, toujours calcule pour information ;
+      min_coupon = max(coupon juste, tail_coupon) si actif, coupon juste sinon ;
     - go_fair (coupon propose >= coupon juste), go_tail (coupon propose >= tail_coupon), go = les
-      deux ; verdict : "GO", "NO GO" ou "SANS COUPON" ;
+      deux si tail_enabled, go_fair sinon ; verdict : "GO", "NO-GO" ou "Fair coupon only" ;
     - tranche_by_year : perte cumulee de la tranche par annee (fraction de son nominal) : mean, p50,
       p75, p90, p95, p99 ;
     - replays : rejeu des crises (voir replay_crises) ; sensitivities : {champ : table de
@@ -276,6 +279,7 @@ class PricingResult:
     paths: dict | None = None
     seconds: float = 0.0
     irr_floor: float | None = None
+    tail_enabled: bool = False
     tail_coupon: float | None = None
     min_coupon: float | None = None
     go_fair: bool | None = None
@@ -286,7 +290,7 @@ class PricingResult:
 
     @property
     def verdict(self) -> str:
-        return "SANS COUPON" if self.go is None else ("GO" if self.go else "NO GO")
+        return "Fair coupon only" if self.go is None else ("GO" if self.go else "NO-GO")
 
     def summary(self) -> str:
         """Resume en quelques lignes (pas de gros tableau)."""
@@ -308,11 +312,13 @@ class PricingResult:
             f"{1e4 * (self.fair_coupon - p['required_yield']):.0f} pb pour les pertes",
         ]
         if self.tail_coupon is not None:
-            lines.append(f"  critere de queue : TRI au 5e centile >= {100 * self.irr_floor:.1f} % des que le coupon atteint "
+            status = "actif" if self.tail_enabled else "informatif, desactive"
+            lines.append(f"  critere de queue ({status}) : TRI au 5e centile >= {100 * self.irr_floor:.1f} % des que le coupon atteint "
                          f"{100 * self.tail_coupon:.2f} % ; coupon minimal pour un GO : {100 * self.min_coupon:.2f} %")
         if self.go is not None:
             why = "" if self.go else " [" + " ; ".join(
-                t for ok, t in ((self.go_fair, "coupon sous le coupon juste"), (self.go_tail, "TRI au 5e centile sous le plancher"))
+                t for ok, t in ((self.go_fair, "coupon sous le coupon juste"),
+                               (not self.tail_enabled or self.go_tail, "TRI au 5e centile sous le plancher"))
                 if not ok) + "]"
             lines.append(f"  coupon propose {100 * d.coupon:.2f} % : {self.verdict}{why} (marge {self.margin_bp:+.0f} pb ; "
                          f"valeur actuelle nette {self.npv * size / 1e6:+,.1f} M$)")
@@ -414,6 +420,12 @@ def resolve(deal: Deal) -> dict:
     if lr_mode not in LONGRUN_MODES:
         raise ValueError(f"longrun_mode doit valoir {tuple(LONGRUN_MODES)}")
     irr_floor = float(deal.irr_floor if deal.irr_floor is not None else cfg["irr_floor_p5"])
+    tail_enabled = bool(deal.tail_enabled and irr_floor > -1.0)
+    # Compatibilite avec le commutateur historique -1 ; le seuil informatif reste defini.
+    if irr_floor == -1.0:
+        irr_floor = 0.0
+    if not np.isfinite(irr_floor) or irr_floor <= -1.0:
+        raise ValueError("irr_floor must be finite and greater than -1 (-1 disables the tail criterion)")
     if deal.n_loans is not None and (deal.n_loans != int(deal.n_loans) or deal.n_loans < 1):
         raise ValueError("n_loans : nombre entier de prets, au moins 1")
     V._check_tranche(deal.attach, deal.detach)
@@ -571,7 +583,7 @@ def resolve(deal: Deal) -> dict:
                                    "discutable ; saisir le nombre de prets (n_loans) pour tirer les defauts pret par pret"))
 
     return {"amortization": amort, "pool_quality": quality, "longrun_mode": lr_mode, "n_loans": n_loans,
-            "irr_floor": irr_floor if irr_floor > -1.0 else None, "irr_level": float(cfg["irr_floor_level"]),
+            "irr_floor": irr_floor, "tail_enabled": tail_enabled, "irr_level": float(cfg["irr_floor_level"]),
             "families": fams, "shares": shares, "el1_model": np.array(el1_model), "el1": el1, "longrun": longrun,
             "lgd": lgd, "rho": np.array(rho), "rho_estimated": np.array(rho_est), "rho_basel": np.array(rho_basel),
             "el": el, "pd": pd_, "phi": phi, "half_life": half_life, "regions": regions, "bank": bank, "T": T,
@@ -776,8 +788,8 @@ def price(deal: Deal, light: bool = False) -> PricingResult:
     fair, fair_se, _, _ = fair_coupon_from_paths(begin, end_last, y)
     coupon = float(deal.coupon) if deal.coupon is not None else fair
     floor = r["irr_floor"]
-    tail = None if floor is None else tail_coupon_from_paths(begin, end_last, floor, r["irr_level"])
-    min_coupon = float(fair) if tail is None else max(float(fair), tail)
+    tail = tail_coupon_from_paths(begin, end_last, floor, r["irr_level"])
+    min_coupon = max(float(fair), tail) if r["tail_enabled"] else float(fair)
 
     tl = 1.0 - end_last                                     # perte de la tranche sur la duree
     var95, es95 = var_es(tl, 0.95)
@@ -837,20 +849,22 @@ def price(deal: Deal, light: bool = False) -> PricingResult:
                                 "student_mixing", "n_sims", "seed")}
     params.update(rho_mode=deal.rho_mode, rho_mode_label=RHO_MODE_LABELS[deal.rho_mode], rho_multiplier=deal.rho_multiplier,
                   el_multiplier=deal.el_multiplier, tranche_notional_usd=tranche_usd, pool_quality=r["pool_quality"],
-                  longrun_mode=r["longrun_mode"], amortization=r["amortization"], irr_floor=floor, irr_level=r["irr_level"],
+                  longrun_mode=r["longrun_mode"], amortization=r["amortization"], irr_floor=floor,
+                  tail_enabled=r["tail_enabled"], irr_level=r["irr_level"],
                   n_loans=None if r["n_loans"] is None else int(r["n_loans"].sum()))
     # deux criteres : valeur (coupon juste) et queue (TRI au 5e centile au-dessus du plancher, ce qui
     # revient a : coupon propose >= tail_coupon)
     go_fair = None if deal.coupon is None else bool(deal.coupon >= fair)
-    go_tail = None if deal.coupon is None else bool(tail is None or deal.coupon >= tail)
-    go = None if deal.coupon is None else bool(go_fair and go_tail)
+    go_tail = None if deal.coupon is None else bool(deal.coupon >= tail)
+    go = None if deal.coupon is None else bool(go_fair and (not r["tail_enabled"] or go_tail))
     margin = None if deal.coupon is None else float(1e4 * (deal.coupon - fair))
     return PricingResult(
         deal=deal, bank=r["bank"], params=params, families=families, el_by_year=el_by_year, cashflows=cash,
         fair_coupon=float(fair), fair_coupon_se=fair_se, coupon_used=coupon, go=go, margin_bp=margin, npv=npv,
         tranche=tranche, pool=pool, irr=irr_stats, mc_error=mc,
         warnings=[m for _, m in r["warnings"]], warning_codes=[c for c, _ in r["warnings"]],
-        paths=paths, seconds=time.perf_counter() - t0, irr_floor=floor, tail_coupon=tail, min_coupon=min_coupon,
+        paths=paths, seconds=time.perf_counter() - t0, irr_floor=floor, tail_enabled=r["tail_enabled"],
+        tail_coupon=tail, min_coupon=min_coupon,
         go_fair=go_fair, go_tail=go_tail, tranche_by_year=by_year)
 
 

@@ -16,7 +16,7 @@ Fichiers ecrits (tous en Parquet sauf meta.json et example_deal.json) :
     group_forecast.parquet     prevision a 1 an par groupe (ponderee par les encours) + realise recent
     banks_latest.parquet       une ligne par banque du dernier trimestre : predict_bank + chiffres FDIC
     bank_index.parquet         toutes les banques du panel (recherche par nom / CERT), dernier trimestre
-    state_forecast.parquet     prevision ponderee par les encours par Etat du siege (carte)
+    state_forecast.parquet     mediane + moyenne ponderee par les encours par Etat du siege (carte)
     macro.parquet              chomage, Fed funds, taux 2 et 10 ans, prix immobiliers (2000 ->)
     model_metrics.parquet      metriques par banque hors echantillon, par periode et par annee
     model_dollar_series.parquet  previsions agregees en dollars par modele, groupe, trimestre (+ AR panel)
@@ -110,16 +110,7 @@ def build_banks() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
 
     dom = banks[banks["in_total"].fillna(False) & banks["LNLSGR"].gt(0) & banks["loss_total"].notna()]
     w = dom.assign(num=dom["loss_total"] * dom["LNLSGR"], rnum=dom["NTLNLSQR"] * dom["LNLSGR"])
-    # Deux perimetres : toutes les banques (carte dominee par les banques de cartes de credit, sieges
-    # en Virginie, Utah, Delaware, Dakota du Sud) et hors top 100 (expositions locales).
-    parts = []
-    for scope, x in (("toutes", w), ("hors_top100", w[w["group"] == "hors_top100"])):
-        st_ = x.groupby("STALP").agg(num=("num", "sum"), rnum=("rnum", "sum"), loans=("LNLSGR", "sum"),
-                                     n_banks=("CERT", "size"), n_top_decile=("top_decile_all", "sum")).reset_index()
-        st_["forecast"] = st_["num"] / st_["loans"]
-        st_["realized_q"] = st_["rnum"] / st_["loans"]
-        parts.append(st_.drop(columns=["num", "rnum"]).assign(scope=scope))
-    state = pd.concat(parts, ignore_index=True)
+    state = build_state_forecast(banks)
 
     rows = []
     for g, x in [("top100", w[w["group"] == "top100"]), ("hors_top100", w[w["group"] == "hors_top100"]), ("toutes", w)]:
@@ -127,6 +118,24 @@ def build_banks() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
                      "realized_q": x["rnum"].sum() / x["LNLSGR"].sum(), "loans": x["LNLSGR"].sum(),
                      "n_banks": len(x), "quarter": q})
     return banks, state, pd.DataFrame(rows)
+
+
+def build_state_forecast(banks: pd.DataFrame) -> pd.DataFrame:
+    """Mediane par Etat du siege (defaut) et moyenne ponderee, meme domaine que les tuiles."""
+    dom = banks[banks["in_total"].fillna(False) & banks["LNLSGR"].gt(0) & banks["loss_total"].notna()]
+    w = dom.assign(num=dom["loss_total"] * dom["LNLSGR"], rnum=dom["NTLNLSQR"] * dom["LNLSGR"])
+    parts = []
+    for scope, x in (("toutes", w), ("hors_top100", w[w["group"] == "hors_top100"])):
+        state = x.groupby("STALP").agg(
+            num=("num", "sum"), rnum=("rnum", "sum"), loans=("LNLSGR", "sum"),
+            n_banks=("CERT", "size"), n_top_decile=("top_decile_all", "sum"),
+            forecast_median=("loss_total", "median"),
+        ).reset_index()
+        state["forecast_weighted"] = state["num"] / state["loans"]
+        state["forecast"] = state["forecast_median"]
+        state["realized_q"] = state["rnum"] / state["loans"]
+        parts.append(state.drop(columns=["num", "rnum"]).assign(scope=scope))
+    return pd.concat(parts, ignore_index=True)
 
 
 def build_bank_index(banks: pd.DataFrame) -> pd.DataFrame:

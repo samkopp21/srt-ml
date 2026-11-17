@@ -137,19 +137,37 @@ def test_tail_coupon_puts_irr_p5_at_the_floor():
     assert hi > PX.price(manual(irr_floor=0.0, detach=0.12)).tail_coupon     # plancher plus haut = coupon plus haut
 
 
-def test_verdict_needs_both_criteria():
-    d = manual(detach=0.12)
+def test_verdict_needs_both_criteria_when_tail_enabled():
+    d = manual(detach=0.12, tail_enabled=True)
     base = PX.price(d)
-    assert base.verdict == "SANS COUPON" and base.go is None and base.go_fair is None
+    assert base.verdict == "Fair coupon only" and base.go is None and base.go_fair is None
     assert base.min_coupon == max(base.fair_coupon, base.tail_coupon) and base.irr_floor == 0.0
     lo, hi = sorted([base.fair_coupon, base.tail_coupon])
     mid = PX.price(d.replace(coupon=0.5 * (lo + hi)))            # un seul des deux criteres est satisfait
-    assert mid.go is False and mid.verdict == "NO GO" and (mid.go_fair != mid.go_tail)
+    assert mid.go is False and mid.verdict == "NO-GO" and (mid.go_fair != mid.go_tail)
     ok = PX.price(d.replace(coupon=hi + 0.001))
     assert ok.go is True and ok.verdict == "GO" and ok.go_fair and ok.go_tail
     off = PX.price(d.replace(coupon=base.fair_coupon + 0.0001, irr_floor=-1.0))   # critere de queue desactive
-    assert off.tail_coupon is None and off.irr_floor is None and off.go is True and off.min_coupon == off.fair_coupon
-    assert "critere de queue" in ok.summary() and "critere de queue" not in off.summary()
+    assert off.tail_coupon == base.tail_coupon and off.irr_floor == 0.0 and off.go is True
+    assert off.min_coupon == off.fair_coupon and not off.tail_enabled
+    assert "critere de queue (actif)" in ok.summary() and "informatif, desactive" in off.summary()
+
+
+def test_tail_is_optional_by_default_but_coupon_remains_informative():
+    d = manual(detach=0.12)
+    base = PX.price_deal(d, sensitivities=False, replays=False)
+    assert d.tail_enabled is False and base.tail_enabled is False
+    assert base.params["tail_enabled"] is False and base.irr_floor == 0.0
+    assert np.isfinite(base.tail_coupon) and base.tail_coupon > base.fair_coupon
+    assert base.min_coupon == base.fair_coupon
+    assert base.verdict == "Fair coupon only" and base.margin_bp is None
+    coupon = (base.fair_coupon + base.tail_coupon) / 2
+    off = PX.price(d.replace(coupon=coupon))
+    on = PX.price(d.replace(coupon=coupon, tail_enabled=True))
+    assert off.go_fair is True and off.go_tail is False and off.verdict == "GO"
+    assert on.verdict == "NO-GO" and on.margin_bp == off.margin_bp
+    assert on.tail_coupon == off.tail_coupon and on.fair_coupon == off.fair_coupon
+    assert on.min_coupon == max(on.fair_coupon, on.tail_coupon)
 
 
 # ---------------------------------------------------------------------------
@@ -255,7 +273,7 @@ def test_replay_gfc_is_worse_than_monte_carlo_mean():
 def test_price_deal_returns_everything():
     d = segment(coupon=0.16, pool_quality=0.8)
     res = PX.price_deal(d)
-    assert isinstance(res, PX.PricingResult) and res.verdict in ("GO", "NO GO")
+    assert isinstance(res, PX.PricingResult) and res.verdict in ("GO", "NO-GO")
     assert res.fair_coupon == PX.price(d).fair_coupon            # memes chiffres que price
     assert set(res.sensitivities) == set(PX.STANDARD_SENSITIVITIES)
     for what, tab in res.sensitivities.items():

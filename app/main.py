@@ -20,15 +20,15 @@ from lib import components, sidebar, theme  # noqa: E402  (after set_page_config
 
 PAGES = [
     st.Page("app_pages/1_Overview.py", title="Overview", icon=":material/dashboard:", url_path="overview",
-            default=True, help="Current and next-year loan losses by bank size, history since 1985, map, macro."),
+            help="Current and next-year loan losses by bank size, history since 1985, map, macro."),
     st.Page("app_pages/2_Bank_explorer.py", title="Bank explorer", icon=":material/account_balance:",
             url_path="bank_explorer", help="Search a bank by name or FDIC CERT: profile, forecast, risk rank."),
     st.Page("app_pages/3_Model_performance.py", title="Model performance", icon=":material/query_stats:",
             url_path="model_performance", help="Out-of-sample forecasts vs realised losses, 2000-2026."),
     st.Page("app_pages/4_Features.py", title="Features", icon=":material/tune:", url_path="features",
             help="What drives the forecasts: SHAP importance, effects, catalogue of the 52 variables."),
-    st.Page("app_pages/5_SRT_pricer.py", title="SRT pricer", icon=":material/calculate:", url_path="srt_pricer",
-            help="Price a first-loss SRT tranche on a bank's loan pool: fair coupon, tail risk, GO / NO GO."),
+    st.Page("app_pages/5_SRT_pricer.py", title="SRT pricer", icon=":material/calculate:", url_path="srt_pricer", default=True,
+            help="Price a first-loss SRT tranche on a bank's loan pool: fair coupon, tail risk, GO / NO-GO."),
     st.Page("app_pages/6_Data_and_method.py", title="Data and method", icon=":material/menu_book:",
             url_path="data_method", help="Sources, cleaning funnel, panel vs Fed check, model limits."),
     st.Page("app_pages/0_Style_preview.py", title="Style preview", icon=":material/palette:",

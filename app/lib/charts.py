@@ -6,7 +6,7 @@ short title top-left + subtitle with the unit, source in small print under the c
 tooltips, direct labels at the end of lines rather than a legend, discreet crisis bands.
 
 Functions (all return a plotly Figure; display it with show(fig)):
-    line_chart, bar_chart, histogram_with_markers, heatmap, choropleth_us
+    line_chart, bar_chart, histogram_with_markers, crisis_replay, heatmap, choropleth_us
     kpi_tiles  (HTML tiles of key figures, rendered directly)
 Colours always come from theme.tokens(): amber = highlighted series, grey = reference / benchmark,
 fixed colour per loan family, green only for GO / favourable, red only for alert / wipe-out / crisis.
@@ -277,6 +277,14 @@ def histogram_with_markers(values, title: str | None = None, subtitle: str | Non
     v = v[np.isfinite(v)]
     n = len(v)
     fig = go.Figure()
+    if not np.isfinite(bin_width) or bin_width <= 0:
+        raise ValueError("bin_width must be positive and finite")
+    if not n:
+        fig.add_annotation(x=0.5, y=0.5, xref="paper", yref="paper", showarrow=False,
+                           text="No finite simulated paths", font=dict(color=t["muted"]))
+        fig.update_layout(showlegend=False, xaxis=dict(ticksuffix=unit),
+                          yaxis=dict(ticksuffix="%", title=dict(text="Share of paths")))
+        return _finish(fig, title, subtitle, source, height, m)
     body = v
     if wipeout_at is not None:
         cut = wipeout_at * scale - 1e-9
@@ -284,6 +292,7 @@ def histogram_with_markers(values, title: str | None = None, subtitle: str | Non
         body = v[~wiped]
     lo = np.floor(body.min() / bin_width) * bin_width if len(body) else 0
     hi = (wipeout_at * scale) if wipeout_at is not None else np.ceil(v.max() / bin_width) * bin_width
+    hi = max(hi, lo + bin_width)  # A constant sample still needs one non-empty bin.
     edges = np.arange(lo, hi + bin_width, bin_width)
     counts, edges = np.histogram(body, bins=edges)
     mids = (edges[:-1] + edges[1:]) / 2
@@ -302,13 +311,24 @@ def histogram_with_markers(values, title: str | None = None, subtitle: str | Non
                            xanchor="right", yanchor="bottom", xshift=-8, yshift=2, bgcolor=t["panel"],
                            font=dict(size=11, color=t["red"]))
     role_color = {"accent": t["amber"], "alert": t["red"], "neutral": t["head"], "reference": t["gray"]}
-    for i, mk in enumerate(sorted(markers or [], key=lambda z: z.x)):
+    groups = []
+    for mk in sorted((mk for mk in markers or [] if np.isfinite(mk.x)), key=lambda z: z.x):
+        if groups and np.isclose(groups[-1][0].x, mk.x, rtol=1e-7, atol=1e-10):
+            groups[-1].append(mk)
+        else:
+            groups.append([mk])
+    for i, group in enumerate(groups):
+        # Tail quantiles often coincide at 100%. One marker lists every matching statistic.
+        mk = next((x for x in group if x.role == "alert"), group[0])
         c = role_color.get(mk.role, t["text"])
         xm = mk.x * scale
         fig.add_vline(x=xm, line=dict(color=c, width=1.4, dash=mk.dash))
-        fig.add_annotation(x=xm, y=1, yref="paper", xanchor="left", yanchor="top", xshift=5, yshift=-4 - 30 * (i % 2),
+        right = xm >= hi - (hi - lo) * 0.12
+        labels = " / ".join(dict.fromkeys(x.label for x in group))
+        fig.add_annotation(x=xm, y=1, yref="paper", xanchor="right" if right else "left", yanchor="top",
+                           xshift=-5 if right else 5, yshift=-4 - 40 * (i % 2),
                            showarrow=False, align="left", bgcolor=t["panel"],
-                           text=(f"<span style='color:{t['muted']}'>{html.escape(mk.label)}</span><br>"
+                           text=(f"<span style='color:{t['muted']}'>{html.escape(labels)}</span><br>"
                                  f"<span style='font-family:IBM Plex Mono;color:{c}'><b>{xm:,.1f}{unit}</b></span>"),
                            font=dict(size=11.5))
     fig.update_layout(showlegend=False, hovermode="closest", bargap=0,
@@ -316,6 +336,56 @@ def histogram_with_markers(values, title: str | None = None, subtitle: str | Non
                       yaxis=dict(ticksuffix="%", title=dict(text="Share of paths")),
                       margin=dict(b=MARGIN["b"] + (22 if x_title else 0), r=34))
     return _finish(fig, title, subtitle, source, height, m, source_shift=-34 - (22 if x_title else 0))
+
+
+# --------------------------------------------------------------------------------------------
+# Crisis replay against the Monte Carlo distribution
+# --------------------------------------------------------------------------------------------
+def crisis_replay(by_year: pd.DataFrame, replays: pd.DataFrame, lead: bool = False,
+                  m: str | None = None) -> go.Figure:
+    """Cumulative tranche losses: historical scenarios over the Monte Carlo p50-p95 band.
+
+    Both inputs are returned by the pricer, in fractions of initial tranche notional.
+    `lead=True` selects the replay beginning one year before the historical loss peak.
+    Historical labels in the engine are deliberately replaced with the English scenario names.
+    """
+    m = m or theme.mode()
+    t = theme.TOKENS[m]
+    years = by_year["year"].to_numpy()
+    gray = t["gray"].lstrip("#")
+    rgb = ",".join(str(int(gray[i:i + 2], 16)) for i in (0, 2, 4))
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(
+        x=years, y=100 * by_year["p50"], mode="lines", name="Monte Carlo p50",
+        line=dict(width=0), showlegend=False, hoverinfo="skip", legendgroup="mc_band"))
+    fig.add_trace(go.Scatter(
+        x=years, y=100 * by_year["p95"], mode="lines", name="Monte Carlo p50–p95",
+        line=dict(width=0), fill="tonexty", fillcolor=f"rgba({rgb},0.18)", legendgroup="mc_band",
+        customdata=100 * by_year[["p50", "p95"]].to_numpy(),
+        hovertemplate="Monte Carlo p50–p95  <b>%{customdata[0]:.1f}%–%{customdata[1]:.1f}%</b><extra></extra>"))
+    fig.add_trace(go.Scatter(
+        x=years, y=100 * by_year["mean"], mode="lines+markers", name="Monte Carlo mean",
+        line=dict(color=t["gray"], width=1.8, dash="dot"), marker=dict(size=4),
+        hovertemplate="Monte Carlo mean  <b>%{y:.1f}%</b><extra></extra>"))
+    scenarios = (("snl", "S&L", "solid"), ("gfc", "GFC", "dash"), ("covid", "Covid", "dashdot"))
+    chosen = replays[replays["lead"].astype(bool) == bool(lead)] if len(replays) else replays
+    for key, label, dash in scenarios:
+        rows = chosen[chosen["scenario"] == key] if len(chosen) else chosen
+        if rows.empty:
+            continue
+        losses = np.asarray(rows.iloc[0]["tranche_cum_by_year"], dtype=float)
+        fig.add_trace(go.Scatter(
+            x=years[:len(losses)], y=100 * losses[:len(years)], name=label, mode="lines+markers",
+            line=dict(color=t["red"], width=2.2, dash=dash), marker=dict(size=5),
+            hovertemplate=f"{label}  <b>%{{y:.1f}}%</b> of tranche notional<extra></extra>"))
+    fig.update_layout(
+        showlegend=True, hovermode="x unified", margin=dict(t=112),
+        xaxis=dict(title=dict(text="Deal year"), tickmode="array", tickvals=years,
+                   hoverformat=".0f", range=[years[0] - 0.1, years[-1] + 0.1] if len(years) else None),
+        yaxis=dict(title=dict(text="Cumulative tranche loss"), ticksuffix="%", tickformat=".0f", range=[0, 105]))
+    start = "One year before the loss peak" if lead else "Historical crisis onset"
+    return _finish(fig, "Crisis replay", f"{start} · % of initial tranche notional",
+                   "Historical segment losses; pricer Monte Carlo paths", 430, m)
 
 
 # --------------------------------------------------------------------------------------------

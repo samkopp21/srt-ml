@@ -22,6 +22,13 @@ REQUIRED = ["meta.json", "losses_history.parquet", "group_forecast.parquet", "ba
             "model_dollar_series.parquet", "feature_catalog.parquet", "example_deal.json",
             "example_deal_paths.parquet"]
 BUILD_COMMAND = "uv run python scripts/build_dashboard_data.py"
+AGGREGATE_FORECAST_HELP = (
+    "The aggregate forecast is the gross-loan-weighted mean of retained bank forecasts for the "
+    "next four quarters, using banks in the model domain with positive gross loans and an available "
+    "forecast on the latest call-report date. Each bank's weight is its FDIC gross loan balance "
+    "(LNLSGR) on that date. The retained forecast includes the production hybrid adjustment. "
+    "The state map uses the median bank forecast by default; it is a separate geographic view."
+)
 
 
 def missing_files() -> list[str]:
@@ -78,9 +85,14 @@ def bank_index() -> pd.DataFrame:
     return table("bank_index.parquet")
 
 
-def state_forecast(scope: str = "hors_top100") -> pd.DataFrame:
+def state_forecast(scope: str = "hors_top100", aggregation: str = "median") -> pd.DataFrame:
+    """State-of-headquarters view: median by default, loan-weighted mean on request."""
+    if aggregation not in ("median", "weighted"):
+        raise ValueError("State aggregation must be 'median' or 'weighted'.")
     s = table("state_forecast.parquet")
-    return s[s["scope"] == scope]
+    s = s[s["scope"] == scope].copy()
+    s["forecast"] = s[f"forecast_{aggregation}"]
+    return s
 
 
 def macro() -> pd.DataFrame:
