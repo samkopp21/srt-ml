@@ -1,0 +1,62 @@
+"""Small, reproducible method snapshots; read-only access to the existing source data."""
+from __future__ import annotations
+
+import pandas as pd
+import pyarrow.parquet as pq
+
+from lib import data
+
+
+def cleaning_funnel(targets: pd.DataFrame, raw_count: int) -> pd.DataFrame:
+    """Ordered, overlapping-condition filters, computed from actual target rows."""
+    if raw_count != len(targets):
+        raise ValueError("Raw FDIC and target row counts differ; rebuild the panel before dashboard data.")
+    scope = ~(targets.BKCLASS.isin(["SB", "SL"]) & targets.REPDTE.lt("1989-10-01"))
+    available = scope & targets.target_total.notna()
+    domain = available & targets.eligible
+    if int(domain.sum()) != int(targets.eligible.sum()):
+        raise ValueError("Target eligibility is inconsistent with the dashboard funnel.")
+    return pd.DataFrame([
+        {"stage": "Raw call reports", "rows": raw_count,
+         "definition": "All downloaded FDIC bank-quarter records; one CERT × report date."},
+        {"stage": "Reporting scope", "rows": int(scope.sum()),
+         "definition": "Exclude SB/SL thrifts whose future loss window starts before 1990."},
+        {"stage": "Target available", "rows": int(available.sum()),
+         "definition": "At least two consecutive future quarters and a computable loss/loan ratio."},
+        {"stage": "Model domain", "rows": int(domain.sum()),
+         "definition": "Eligible target rows, including the $10m gross-loan floor in 2026 dollars."},
+    ])
+
+
+def build_snapshots() -> dict[str, pd.DataFrame]:
+    from srt_ml import panel as P
+    raw = data.ROOT / "data" / "raw"
+    targets = pd.read_parquet(P.TARGETS_FILE, columns=["CERT", "REPDTE", "BKCLASS", "target_total", "eligible"])
+    count = sum(pq.ParquetFile(p).metadata.num_rows for p in (raw / "fdic" / "financials").glob("*.parquet"))
+    funnel = cleaning_funnel(targets, count)
+    panel, fed = P.commercial_rates(), P.fed_rates()
+    parts = []
+    for key, group in [("all", "toutes"), ("top100", "top100"), ("rest", "hors_top100")]:
+        joined = pd.concat([panel[key].rename("panel"), fed[key].rename("fed")], axis=1).dropna()
+        joined.index = joined.index.to_timestamp(how="end").normalize()
+        parts.append(joined.rename_axis("date").reset_index().assign(group=group, series_id=P.FED_SERIES[key]))
+    coverage = [{"source": "FDIC call reports", "first": targets.REPDTE.min(), "last": targets.REPDTE.max(),
+                 "frequency": "Quarterly", "role": "Bank accounts, loan losses, exposures and model features"}]
+    fred = pd.read_parquet(raw / "fred" / "fred_long.parquet", columns=["date"])
+    coverage.append({"source": "FRED", "first": pd.to_datetime(fred.date).min(),
+                     "last": pd.to_datetime(fred.date).max(), "frequency": "Daily / weekly / monthly / quarterly",
+                     "role": "Fed loss benchmarks; labour market, interest rates, prices and state macro"})
+    prices_path = raw / "market" / "prices.parquet"
+    if prices_path.exists():
+        prices = pd.read_parquet(prices_path)
+        dates = pd.to_datetime(prices["date"] if "date" in prices else prices.index)
+        coverage.append({"source": "Yahoo Finance: KRE / SPY / HYG", "first": dates.min(), "last": dates.max(),
+                         "frequency": "Trading days", "role": "Market history for the deferred trading-signal study; not an input to bank loss forecasts"})
+    return {"method_funnel.parquet": funnel, "method_control.parquet": pd.concat(parts, ignore_index=True),
+            "method_sources.parquet": pd.DataFrame(coverage)}
+
+
+def control_stats(frame: pd.DataFrame) -> dict:
+    matched = frame[["panel", "fed"]].dropna()
+    return {"n": len(matched), "corr": matched.panel.corr(matched.fed),
+            "mae": (matched.panel - matched.fed).abs().mean()}

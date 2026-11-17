@@ -36,6 +36,7 @@ import pandas as pd
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "app"))
 OUT = ROOT / "data" / "dashboard"
 
 FRED_SIZE = {"CORALT100S": "top100", "CORALOBS": "hors_top100", "CORALACBS": "toutes"}
@@ -114,8 +115,10 @@ def build_banks() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
 
     rows = []
     for g, x in [("top100", w[w["group"] == "top100"]), ("hors_top100", w[w["group"] == "hors_top100"]), ("toutes", w)]:
+        observed = x[x["NTLNLSQR"].notna()]
         rows.append({"group": g, "forecast": x["num"].sum() / x["LNLSGR"].sum(),
-                     "realized_q": x["rnum"].sum() / x["LNLSGR"].sum(), "loans": x["LNLSGR"].sum(),
+                     "realized_q": observed["rnum"].sum() / observed["LNLSGR"].sum(),
+                     "n_observed": len(observed), "loans": x["LNLSGR"].sum(),
                      "n_banks": len(x), "quarter": q})
     return banks, state, pd.DataFrame(rows)
 
@@ -125,7 +128,8 @@ def build_state_forecast(banks: pd.DataFrame) -> pd.DataFrame:
     dom = banks[banks["in_total"].fillna(False) & banks["LNLSGR"].gt(0) & banks["loss_total"].notna()]
     w = dom.assign(num=dom["loss_total"] * dom["LNLSGR"], rnum=dom["NTLNLSQR"] * dom["LNLSGR"])
     parts = []
-    for scope, x in (("toutes", w), ("hors_top100", w[w["group"] == "hors_top100"])):
+    for scope, x in (("toutes", w), ("hors_top100", w[w["group"] == "hors_top100"]),
+                     ("top100", w[w["group"] == "top100"])):
         state = x.groupby("STALP").agg(
             num=("num", "sum"), rnum=("rnum", "sum"), loans=("LNLSGR", "sum"),
             n_banks=("CERT", "size"), n_top_decile=("top_decile_all", "sum"),
@@ -216,9 +220,15 @@ def main(argv: list[str]) -> None:
     _write(metrics, "model_metrics.parquet")
     _write(dollars, "model_dollar_series.parquet")
     _write(build_feature_catalog(), "feature_catalog.parquet")
+    from lib import data, explorer, feature_views, method, performance
+    _write(explorer.build_peer_history(), "explorer_peers.parquet")
+    for build in (performance.build_snapshots, feature_views.build_snapshots, method.build_snapshots):
+        for name, frame in build().items():
+            _write(frame, name)
     if "--skip-deal" not in argv:
         build_example_deal()
     meta["build_seconds"] = round(time.time() - t0, 1)
+    meta["source_fingerprint"] = data.source_fingerprint()
     (OUT / "meta.json").write_text(json.dumps(meta, indent=1, default=str), encoding="utf-8")
     print(f"Termine en {time.time() - t0:.0f} s")
 

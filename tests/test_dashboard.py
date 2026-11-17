@@ -53,7 +53,9 @@ def test_dashboard_files_build(built):
     h = pd.read_parquet(built / "losses_history.parquet")
     assert h["date"].min() <= pd.Timestamp("1985-03-31")
     s = pd.read_parquet(built / "state_forecast.parquet")
-    assert s.groupby("scope")["STALP"].nunique().min() >= 50
+    assert s[s.scope != "top100"].groupby("scope")["STALP"].nunique().min() >= 50
+    valid_top = b[b.in_total.fillna(False) & b.LNLSGR.gt(0) & b.loss_total.notna() & b.group.eq("top100")]
+    assert s[s.scope == "top100"].n_banks.sum() == len(valid_top)
     paths = pd.read_parquet(built / "example_deal_paths.parquet")
     assert paths["tranche_loss"].between(0, 1).all()
 

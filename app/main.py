@@ -16,7 +16,7 @@ import streamlit as st
 st.set_page_config(page_title="SRT·ML · Credit Risk Desk", page_icon=":material/stacked_bar_chart:",
                    layout="wide", initial_sidebar_state="expanded")
 
-from lib import components, sidebar, theme  # noqa: E402  (after set_page_config)
+from lib import components, data, sidebar, theme  # noqa: E402  (after set_page_config)
 
 PAGES = [
     st.Page("app_pages/1_Overview.py", title="Overview", icon=":material/dashboard:", url_path="overview",
@@ -40,4 +40,7 @@ page = st.navigation(PAGES, position="top")
 theme.inject()
 sidebar.render()
 components.header_strip(page.title)
+if data.snapshots_stale():
+    st.warning("Prepared dashboard data predate a source change. Rebuild the dashboard snapshots before "
+               "comparing these views with current production forecasts.")
 page.run()

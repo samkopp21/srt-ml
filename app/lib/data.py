@@ -43,18 +43,34 @@ def is_online() -> bool:
     return not (ROOT / "data" / "raw" / "fdic" / "manifest.json").exists()
 
 
-def _mtime(name: str) -> float:
+def _mtime(name: str) -> tuple[int, int]:
     p = DASH / name
-    return p.stat().st_mtime if p.exists() else 0.0
+    return (p.stat().st_mtime_ns, p.stat().st_size) if p.exists() else (0, 0)
+
+
+def source_fingerprint() -> list[list]:
+    """Metadata only: detect a changed source without loading or rebuilding the panel."""
+    paths = list((ROOT / "models").glob("*"))
+    paths += list((ROOT / "config").glob("*.yaml"))
+    paths += list((ROOT / "data" / "processed").glob("*.parquet"))
+    paths += list((ROOT / "data" / "raw").glob("*/manifest.json"))
+    return [[p.relative_to(ROOT).as_posix(), p.stat().st_mtime_ns, p.stat().st_size]
+            for p in sorted(paths) if p.is_file()]
+
+
+def snapshots_stale() -> bool:
+    previous = meta().get("source_fingerprint")
+    # A hosted deployment intentionally has no local source panel.
+    return bool(previous and not is_online() and previous != source_fingerprint())
 
 
 @st.cache_data(show_spinner=False, max_entries=64)
-def _parquet(name: str, mtime: float) -> pd.DataFrame:
+def _parquet(name: str, mtime: tuple) -> pd.DataFrame:
     return pd.read_parquet(DASH / name)
 
 
 @st.cache_data(show_spinner=False, max_entries=16)
-def _json(name: str, mtime: float) -> dict:
+def _json(name: str, mtime: tuple) -> dict:
     return json.loads((DASH / name).read_text(encoding="utf-8"))
 
 

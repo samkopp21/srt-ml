@@ -14,8 +14,11 @@ fixed colour per loan family, green only for GO / favourable, red only for alert
 
 from __future__ import annotations
 
+import base64
 import html
 from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -92,6 +95,8 @@ def _finish(fig: go.Figure, title: str | None, subtitle: str | None, source: str
     fig.update_layout(template=template_name(m), height=height,
                       title=dict(text=f"<b>{html.escape(title)}</b>" if title else None,
                                  subtitle=dict(text=html.escape(subtitle) if subtitle else None)))
+    if title and fig.layout.showlegend:
+        fig.update_layout(margin=dict(t=max(fig.layout.margin.t or 0, 112)))
     if not title:
         fig.update_layout(margin=dict(t=30 if fig.layout.showlegend is not True else 50))
     if source:
@@ -169,14 +174,15 @@ def line_chart(df: pd.DataFrame, x: str, series: list[Series], title: str | None
     ends = []
     for s in series:
         col = _resolve_color(s.color, m) or (t["amber"] if s.emphasis else t[next(fallback)])
-        d = df[[x, s.column]].dropna()
+        d = df[[x, s.column]].dropna(subset=[x])
         fig.add_trace(go.Scatter(
-            x=d[x], y=d[s.column], name=s.label, mode="lines",
+            x=d[x], y=d[s.column], name=s.label, mode="lines", connectgaps=False,
             line=dict(color=col, width=2.6 if s.emphasis else 1.6, dash=s.dash),
             hovertemplate=f"{html.escape(s.label)}  <b>%{{y:,.{decimals}f}}{'%' if unit == '%' else ''}</b>"
                           f"{'' if unit == '%' else ' ' + unit}<extra></extra>"))
-        if len(d):
-            ends.append((d[x].iloc[-1], float(d[s.column].iloc[-1]), s, col))
+        finite = d.dropna(subset=[s.column])
+        if len(finite):
+            ends.append((finite[x].iloc[-1], float(finite[s.column].iloc[-1]), s, col))
     if end_labels and ends:
         lo = np.nanmin([np.nanmin(df[s.column]) for s in series])
         hi = np.nanmax([np.nanmax(df[s.column]) for s in series])
@@ -438,6 +444,18 @@ STATE_NAMES = {
     "WV": "West Virginia", "WI": "Wisconsin", "WY": "Wyoming"}
 
 
+@lru_cache(maxsize=1)
+def _map_config() -> dict:
+    """Bundle the standard Plotly outlines in the chart, with no network request.
+
+    Plotly appends '/usa_110m.json' to topojsonURL. A URL fragment keeps that suffix
+    outside the base64 payload; browsers omit the fragment when loading the data URL.
+    """
+    payload = (Path(__file__).resolve().parents[1] / "assets" / "usa_110m.json").read_bytes()
+    return dict(PLOTLY_CONFIG, topojsonURL="data:application/json;base64," +
+                base64.b64encode(payload).decode("ascii") + "#")
+
+
 def choropleth_us(df: pd.DataFrame, state: str, value: str, title: str | None = None,
                   subtitle: str | None = None, unit: str = "%", decimals: int = 2, hover_cols: dict | None = None,
                   source: str | None = None, height: int = 460, clip_quantile: float | None = 0.95,
@@ -464,7 +482,8 @@ def choropleth_us(df: pd.DataFrame, state: str, value: str, title: str | None = 
         colorbar=dict(thickness=10, outlinewidth=0, len=0.7, x=1.0, ticksuffix=suffix,
                       tickfont=dict(family=theme.FONT_MONO, size=11, color=t["muted"])),
         hovertemplate=f"<b>%{{customdata[0]}}</b><br>%{{z:,.{decimals}f}}{suffix}{extra}<extra></extra>"))
-    fig.update_layout(geo=dict(scope="usa"), hovermode="closest", margin=dict(l=8, r=8, t=78, b=40))
+    fig.update_layout(geo=dict(scope="usa"),
+                      hovermode="closest", margin=dict(l=8, r=8, t=78, b=40))
     return _finish(fig, title, subtitle, source, height, m)
 
 
@@ -505,4 +524,5 @@ def kpi_tiles(tiles: list[Tile], render: bool = True) -> str:
 # --------------------------------------------------------------------------------------------
 def show(fig: go.Figure, key: str | None = None) -> None:
     """Display with OUR template (theme=None stops Streamlit from restyling the figure)."""
-    st.plotly_chart(fig, theme=None, config=PLOTLY_CONFIG, key=key)
+    config = _map_config() if any(trace.type == "choropleth" for trace in fig.data) else PLOTLY_CONFIG
+    st.plotly_chart(fig, theme=None, config=config, key=key)

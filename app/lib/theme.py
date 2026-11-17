@@ -252,6 +252,9 @@ table.srt-table tr:hover td { background: var(--srt-panel-2); }
 [data-baseweb="tooltip"] > div, [data-testid="stTooltipContent"] { background: var(--srt-panel) !important; color: var(--srt-text) !important;
   border: 1px solid var(--srt-line); border-radius: 0 !important; }
 [data-testid="stExpander"] details { border: 1px solid var(--srt-line) !important; border-radius: 0 !important; background: var(--srt-panel); }
+[data-testid="stExpander"] summary,
+[data-testid="stExpander"] summary:focus,
+[data-testid="stExpander"] summary:hover { background: var(--srt-panel) !important; color: var(--srt-text) !important; }
 [data-testid="stExpander"] summary:hover { color: var(--srt-amber) !important; }
 [data-baseweb="tab-list"] { gap: 2px; border-bottom: 1px solid var(--srt-line); }
 [data-baseweb="tab"] { border-radius: 0 !important; color: var(--srt-muted) !important; }
