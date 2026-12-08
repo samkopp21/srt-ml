@@ -1,4 +1,5 @@
 # Brique 5d : modeles par famille de prets et modele hybride
+> **Mise a jour 5e (08/12/2026) : la regle fixe hybride / lgbm brut ci-dessous a ete choisie sur les annees de test ; elle est remplacee par un choix fait dans chaque pli sur la validation interne. Resultats honnetes et regle de production : docs/model_5e.md.**
 Genere par `uv run python -m srt_ml.families report` (etapes : run, ar, hybrid ; code : src/srt_ml/families.py, report_5d.py, production.py). Protocole : docs/protocol_5.md (26 plis 2000-2025, memes reglages que lgbm en 5b). RMSE en points de % ; « $ » = prevision agregee en dollars, planchee a 0, 102 trimestres 2000T1-2025T2. Calcul des 4 familles : 92 min cumulees, 26 min d'horloge (4 processus en parallele).
 
 ## 1. Hybride « niveau descendant, dispersion montante » (cible totale)

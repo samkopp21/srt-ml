@@ -1,21 +1,18 @@
 {
  "quarter": "2026-06-30",
  "decision_date": "2026-08-29",
+ "rule": "5e : hybride ou lgbm brut choisi par cible et par groupe sur la validation interne la plus recente (12 derniers trimestres de la fenetre, meme trou), erreur en dollars",
  "apply": {
   "total": [
-   "hors_top100"
-  ],
-  "re": [
    "top100",
    "hors_top100"
   ],
+  "re": [],
   "ci": [
-   "top100",
-   "hors_top100"
+   "top100"
   ],
   "con": [
-   "top100",
-   "hors_top100"
+   "top100"
   ],
   "other": [
    "top100",
@@ -25,11 +22,21 @@
  "targets": {
   "total": {
    "top100": {
-    "applied": false,
-    "factor": 1.0,
+    "applied": true,
+    "factor": 1.067154267485318,
     "ar_level": 0.6721273962840022,
     "lgbm_aggregate": 0.6298315217984632,
     "n_banks": 99,
+    "selection": {
+     "choice": "hybrid",
+     "val_rmse_lgbm": 0.11073377796775774,
+     "val_rmse_hybrid": 0.09025879022438008,
+     "n_quarters": 12,
+     "first_val": "2022-09-30",
+     "last_val": "2025-06-30",
+     "inner_date": "2022-11-29",
+     "inner_train_limit": "2021-09-30"
+    },
     "ar": {
      "n_lags": 2,
      "intercept": 0.15685048022119752,
@@ -54,6 +61,16 @@
     "ar_level": 0.3252742839742317,
     "lgbm_aggregate": 0.32104996649841583,
     "n_banks": 3602,
+    "selection": {
+     "choice": "hybrid",
+     "val_rmse_lgbm": 0.04326566811494508,
+     "val_rmse_hybrid": 0.028045769585628332,
+     "n_quarters": 12,
+     "first_val": "2022-09-30",
+     "last_val": "2025-06-30",
+     "inner_date": "2022-11-29",
+     "inner_train_limit": "2021-09-30"
+    },
     "ar": {
      "n_lags": 1,
      "intercept": 0.047140518833265976,
@@ -74,11 +91,21 @@
   },
   "re": {
    "top100": {
-    "applied": true,
-    "factor": 1.5201164923460848,
+    "applied": false,
+    "factor": 1.0,
     "ar_level": 0.13558043700435682,
     "lgbm_aggregate": 0.08919082036608102,
     "n_banks": 95,
+    "selection": {
+     "choice": "lgbm",
+     "val_rmse_lgbm": 0.044058630751269715,
+     "val_rmse_hybrid": 0.06351244492260456,
+     "n_quarters": 12,
+     "first_val": "2022-09-30",
+     "last_val": "2025-06-30",
+     "inner_date": "2022-11-29",
+     "inner_train_limit": "2021-09-30"
+    },
     "ar": {
      "n_lags": 2,
      "intercept": 0.06653063292867556,
@@ -98,11 +125,21 @@
     }
    },
    "hors_top100": {
-    "applied": true,
-    "factor": 1.1985228900440745,
+    "applied": false,
+    "factor": 1.0,
     "ar_level": 0.09401332106171732,
     "lgbm_aggregate": 0.07844098918983522,
     "n_banks": 3609,
+    "selection": {
+     "choice": "lgbm",
+     "val_rmse_lgbm": 0.01439297743934053,
+     "val_rmse_hybrid": 0.01629045061452676,
+     "n_quarters": 12,
+     "first_val": "2022-09-30",
+     "last_val": "2025-06-30",
+     "inner_date": "2022-11-29",
+     "inner_train_limit": "2021-09-30"
+    },
     "ar": {
      "n_lags": 1,
      "intercept": 0.028115850175550683,
@@ -128,6 +165,16 @@
     "ar_level": 0.6406244913168808,
     "lgbm_aggregate": 0.5864126918679083,
     "n_banks": 91,
+    "selection": {
+     "choice": "hybrid",
+     "val_rmse_lgbm": 0.08927822217107258,
+     "val_rmse_hybrid": 0.04032904461422236,
+     "n_quarters": 12,
+     "first_val": "2022-09-30",
+     "last_val": "2025-06-30",
+     "inner_date": "2022-11-29",
+     "inner_train_limit": "2021-09-30"
+    },
     "ar": {
      "n_lags": 1,
      "intercept": 0.14522454238112503,
@@ -146,11 +193,21 @@
     }
    },
    "hors_top100": {
-    "applied": true,
-    "factor": 0.9477919564724157,
+    "applied": false,
+    "factor": 1.0,
     "ar_level": 0.5404550620083752,
     "lgbm_aggregate": 0.5702254153114925,
     "n_banks": 3428,
+    "selection": {
+     "choice": "lgbm",
+     "val_rmse_lgbm": 0.04435657508677589,
+     "val_rmse_hybrid": 0.06503586985544192,
+     "n_quarters": 12,
+     "first_val": "2022-09-30",
+     "last_val": "2025-06-30",
+     "inner_date": "2022-11-29",
+     "inner_train_limit": "2021-09-30"
+    },
     "ar": {
      "n_lags": 1,
      "intercept": 0.10179543186631335,
@@ -176,6 +233,16 @@
     "ar_level": 2.6306325829192314,
     "lgbm_aggregate": 2.8346135513640385,
     "n_banks": 47,
+    "selection": {
+     "choice": "hybrid",
+     "val_rmse_lgbm": 0.5835951687443103,
+     "val_rmse_hybrid": 0.19524539565855356,
+     "n_quarters": 12,
+     "first_val": "2022-09-30",
+     "last_val": "2025-06-30",
+     "inner_date": "2022-11-29",
+     "inner_train_limit": "2021-09-30"
+    },
     "ar": {
      "n_lags": 4,
      "intercept": 0.5962753417178801,
@@ -197,11 +264,21 @@
     }
    },
    "hors_top100": {
-    "applied": true,
-    "factor": 0.8270915708155544,
+    "applied": false,
+    "factor": 1.0,
     "ar_level": 2.4658886425322795,
     "lgbm_aggregate": 2.9813973803418015,
     "n_banks": 1853,
+    "selection": {
+     "choice": "lgbm",
+     "val_rmse_lgbm": 0.22801404902633174,
+     "val_rmse_hybrid": 0.4027791403340549,
+     "n_quarters": 12,
+     "first_val": "2022-09-30",
+     "last_val": "2025-06-30",
+     "inner_date": "2022-11-29",
+     "inner_train_limit": "2021-09-30"
+    },
     "ar": {
      "n_lags": 4,
      "intercept": 0.43828616364306483,
@@ -230,6 +307,16 @@
     "ar_level": 0.20406114188201707,
     "lgbm_aggregate": 0.22425450923369494,
     "n_banks": 90,
+    "selection": {
+     "choice": "hybrid",
+     "val_rmse_lgbm": 0.19645099209843192,
+     "val_rmse_hybrid": 0.10337058438778077,
+     "n_quarters": 12,
+     "first_val": "2022-09-30",
+     "last_val": "2025-06-30",
+     "inner_date": "2022-11-29",
+     "inner_train_limit": "2021-09-30"
+    },
     "ar": {
      "n_lags": 4,
      "intercept": 0.11529421431898235,
@@ -256,6 +343,16 @@
     "ar_level": 0.21952812271605587,
     "lgbm_aggregate": 0.2115852910578464,
     "n_banks": 2173,
+    "selection": {
+     "choice": "hybrid",
+     "val_rmse_lgbm": 0.045417556180459874,
+     "val_rmse_hybrid": 0.04484354518138851,
+     "n_quarters": 12,
+     "first_val": "2022-09-30",
+     "last_val": "2025-06-30",
+     "inner_date": "2022-11-29",
+     "inner_train_limit": "2021-09-30"
+    },
     "ar": {
      "n_lags": 4,
      "intercept": 0.09179929859242661,

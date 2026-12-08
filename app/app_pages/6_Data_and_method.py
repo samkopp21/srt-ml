@@ -96,10 +96,9 @@ with st.expander("Publication delays and chronological validation"):
                "AR panel (t) is therefore the fair dollar benchmark.")
 with st.expander("Production forecast and hybrid adjustment"):
     st.write(data.AGGREGATE_FORECAST_HELP)
-    st.write("The current total forecast is raw LightGBM for the top 100 and hybrid for smaller banks. Each "
-             "of the four loan-family forecasts is hybrid in both groups. Factor = group AR panel level / "
-             "gross-loan-weighted raw LightGBM group forecast, using commercial banks for calibration. "
-             "The factor is 1 if the raw aggregate is non-positive. The AR level is floored at zero.")
+    st.write(method.HYBRID_RULE + " " + method.hybrid_choice_text(meta.get("hybrid")) + " Factor = group AR "
+             "panel level / gross-loan-weighted raw LightGBM group forecast, using commercial banks for "
+             "calibration. The factor is 1 if the raw aggregate is non-positive. The AR level is floored at zero.")
     st.write("The group factor preserves within-group ordering when positive. It adjusts level, not the model's "
              "feature contributions: the Bank explorer separates raw TreeSHAP from this adjustment. Historical "
              "banks without a current report receive no current hybrid calibration. Separate family models "
@@ -110,7 +109,8 @@ with st.expander("Production forecast and hybrid adjustment"):
 
 components.section("Limits that affect a decision", "model and SRT pricer")
 components.note("The models did not anticipate the onset of the GFC and produced a false loss surge during Covid. "
-                "The hybrid rule was selected after inspecting test periods, so its measured gain is optimistic. "
+                "The hybrid-or-raw choice uses past validation windows only; a 12-quarter window is short, so "
+                "the choice can switch from one year to the next. "
                 "A risk rank is not a failure probability; reported loan losses can be much smaller than eventual resolution costs.", "warn")
 st.write("The pricer inherits the quality of the entered pool: bank-level forecasts are a starting point for a "
          "specific securitised portfolio. Pool quality and amortisation are assumptions; loan concentration is "
@@ -120,7 +120,8 @@ with st.expander("Technical audit trail"):
     st.write("Sources: FDIC BankFind call reports, institution directory and failures; FRED/Federal Reserve, BLS "
              "and FHFA series; cached Yahoo Finance KRE, SPY and HYG prices. Market prices support the deferred "
              "signal study and do not feed the bank-loss model.")
-    st.code("docs/control_3f.md\ndocs/model_4.md\ndocs/protocol_5.md\ndocs/model_5c.md\ndocs/model_5d.md")
+    st.code("docs/control_3f.md\ndocs/model_4.md\ndocs/protocol_5.md\ndocs/model_5c.md\ndocs/model_5d.md\n"
+            "docs/model_5e.md")
     st.caption(f"Production model trained {data.fmt_date(meta.get('model', {}).get('trained_at'))}; "
                f"training origins through {data.fmt_date(meta.get('model', {}).get('train_limit'))}. "
                f"Dashboard snapshots built {data.fmt_date(meta.get('built_at'), with_time=True)}.")

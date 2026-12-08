@@ -56,6 +56,33 @@ def build_snapshots() -> dict[str, pd.DataFrame]:
             "method_sources.parquet": pd.DataFrame(coverage)}
 
 
+HYBRID_TARGETS = {"total": "total loss", "re": "real estate", "ci": "C&I", "con": "consumer", "other": "other loans"}
+HYBRID_GROUPS = {"top100": "top 100", "hors_top100": "smaller banks"}
+HYBRID_RULE = ("Hybrid versus raw LightGBM is treated as a hyperparameter (brick 5e): in every historical fold it "
+               "is chosen separately for each target and size group on that fold's internal validation window "
+               "(the last 12 training quarters, same publication gap), by dollar-weighted error, then applied to "
+               "the test year. Production repeats the choice on the most recent window.")
+
+
+def hybrid_choice_text(hybrid: dict | None) -> str:
+    """Current production choice (models/hybrid.json, copied into meta.json by the data builder)."""
+    apply = (hybrid or {}).get("apply")
+    if not apply:
+        return "The current hybrid choice is unavailable: rebuild the dashboard data after `production train`."
+    parts = []
+    for key, name in HYBRID_TARGETS.items():
+        groups = [g for g in HYBRID_GROUPS if g in apply.get(key, [])]
+        if len(groups) == len(HYBRID_GROUPS):
+            parts.append(f"{name}: hybrid in both groups")
+        elif not groups:
+            parts.append(f"{name}: raw LightGBM in both groups")
+        else:
+            parts.append(f"{name}: hybrid for {HYBRID_GROUPS[groups[0]]} only")
+    first, last = (hybrid.get("validation") or [None, None])[:2]
+    window = f" ({first} to {last})" if first and last else ""
+    return f"Current choice on the latest validation window{window}: " + "; ".join(parts) + "."
+
+
 def control_stats(frame: pd.DataFrame) -> dict:
     matched = frame[["panel", "fed"]].dropna()
     return {"n": len(matched), "corr": matched.panel.corr(matched.fed),

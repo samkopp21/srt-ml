@@ -24,6 +24,9 @@ YEARS = {"2000-2025": (2000, 2025), "2000-06": (2000, 2006), "crise 2007-10": (2
          "2011-19": (2011, 2019), "Covid 2020-21": (2020, 2021), "2022-25": (2022, 2025)}
 SNAPSHOTS = ("performance_bank_metrics.parquet", "performance_dollars.parquet",
              "performance_roc.parquet", "performance_alerts.parquet")
+# Stored model shown as "Retained rule": since brick 5e, the hybrid-or-raw choice made in each fold on
+# its internal validation window ("selected" in bank_forecasts_5d_total.parquet), not the fixed 5d rule.
+RETAINED_SOURCE = "selected"
 
 
 def build_snapshots() -> dict[str, pd.DataFrame]:
@@ -31,7 +34,7 @@ def build_snapshots() -> dict[str, pd.DataFrame]:
     from srt_ml import evaluation as E, families as F, robustness as R
 
     base = E.load_forecasts(["naive", "lgbm", "rf", "lasso"])
-    retained = E.load_forecasts(["retained"], F.fc_file("total"))
+    retained = E.load_forecasts([RETAINED_SOURCE], F.fc_file("total")).assign(model="retained")
     fc = pd.concat([base, retained], ignore_index=True)
     weights = pd.read_parquet(E.P.OUT_FILE, columns=[*KEYS, E.WEIGHT])
     groups = F.bank_groups()[[*KEYS, "group"]]
@@ -186,8 +189,8 @@ def render() -> None:
     _render_alerts()
     components.note("Limits: the models did not anticipate the onset of the GFC; they reacted with a lag. "
                     "During Covid, rising macro stress produced a loss surge that did not materialise. "
-                    "Extreme specialist lenders dominate some bank-level errors. Hybrid choices used the test "
-                    "periods themselves; results are historical evidence, not a guarantee for a new crisis.", "warn")
+                    "Extreme specialist lenders dominate some bank-level errors. Hybrid choices use each fold's "
+                    "past validation window only; results are historical evidence, not a guarantee for a new crisis.", "warn")
 
 
 def _render_definitions() -> None:
@@ -205,10 +208,12 @@ def _render_definitions() -> None:
                     "floored at zero. Unlike the production Overview, this evaluation uses the historical "
                     "commercial-bank scope of control 3f. Fed targets are the mean of seasonally adjusted "
                     "quarterly rates and use a changing holding-company population.")
-        st.markdown("**Retained total-loss rule:** raw LightGBM for top 100; LightGBM multiplied by the "
-                    "same-fold AR-panel / LightGBM aggregate ratio for smaller banks. The four loan-family "
-                    "models use hybrid adjustment in both groups. These rules were selected after inspecting "
-                    "test periods, so their reported gains are somewhat optimistic.")
+        st.markdown("**Retained total-loss rule (brick 5e):** in each test fold, separately for the top 100 "
+                    "and smaller banks, either raw LightGBM or the hybrid (LightGBM multiplied by the same-fold "
+                    "AR-panel / LightGBM aggregate ratio) is chosen on that fold's internal validation window "
+                    "only (dollar error over the last 12 training quarters, same publication gap). No test-year "
+                    "data enters the choice. The fixed rule of brick 5d, picked after inspecting test periods, "
+                    "is no longer used.")
 
 
 def _render_alerts() -> None:

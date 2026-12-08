@@ -64,7 +64,12 @@ def test_local_shap_explains_raw_and_separates_hybrid(cert, target):
     assert b["Raw LightGBM forecast"] == pytest.approx(raw)
     assert b["Hybrid adjustment (separate from SHAP)"] == pytest.approx(retained - raw)
     assert b["Retained production forecast"] == pytest.approx(retained)
-    if cert == 21074 or target == "ci":
+    # hybride applique ou non : choix de production 5e enregistre dans models/hybrid.json
+    from srt_ml import production
+    par = production.load_hybrid()["targets"][target][p["group"]]
+    if not par["applied"]:
+        assert retained == pytest.approx(raw)
+    elif abs(par["factor"] - 1) > 1e-3:
         assert abs(retained - raw) > 1e-5
     bad = {**e, "raw": e["raw"] + 1}
     with pytest.raises(ValueError, match="does not match"):

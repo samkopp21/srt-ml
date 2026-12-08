@@ -277,7 +277,7 @@ COMMENTARY: dict[str, list[str]] = {
         "- `uv run python -m srt_ml.production train` (2,5 min) entraine et sauvegarde dans models/ les 5 modeles "
         "(lgbm_total, lgbm_re, lgbm_ci, lgbm_con, lgbm_other : .txt + .json ; entrainement jusqu'au 30/06/2025 ; "
         "134, 29, 142, 84 et 71 arbres) et hybrid.json (par cible et groupe : AR panel ajuste a la date de decision "
-        "du 29/08/2026, niveau, agregat lgbm, facteur ; applique selon la regle families.RETAINED).",
+        "du 29/08/2026, niveau, agregat lgbm, facteur ; applique selon le choix 5e de production, docs/model_5e.md).",
         "- `production.predict_bank(CERT)` (terminal : `production predict --cert 628`) : pour le dernier call "
         "report de la banque, perte prevue totale et par famille (retenue et lgbm brut), parts du portefeuille, "
         "famille dans le domaine d'entrainement ou non, total reconstitue depuis les familles, rang parmi les "
@@ -315,6 +315,9 @@ def write_report(verbose: bool = True) -> list[str]:
     wall = max(float(x["seconds"].sum()) for x in f["folds"].values())
     lines = [
         "# Brique 5d : modeles par famille de prets et modele hybride",
+        "> **Mise a jour 5e (08/12/2026) : la regle fixe hybride / lgbm brut ci-dessous a ete choisie sur les annees de test ; "
+        "elle est remplacee par un choix fait dans chaque pli sur la validation interne. Resultats honnetes et regle de "
+        "production : docs/model_5e.md.**",
         "Genere par `uv run python -m srt_ml.families report` (etapes : run, ar, hybrid ; code : "
         "src/srt_ml/families.py, report_5d.py, production.py). Protocole : docs/protocol_5.md (26 plis 2000-2025, "
         "memes reglages que lgbm en 5b). RMSE en points de % ; « $ » = prevision agregee en dollars, planchee a 0, "

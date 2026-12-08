@@ -24,8 +24,9 @@ def saved():
 
 
 def test_bank_errors_reconcile_to_saved_retained_forecasts(saved):
+    # "Retained rule" of the dashboard = brick 5e selection, stored as "selected"
     fc = pd.read_parquet(ROOT / "data/processed/bank_forecasts_5d_total.parquet",
-                         filters=[("model", "==", "retained")])
+                         filters=[("model", "==", P.RETAINED_SOURCE)])
     weights = pd.read_parquet(ROOT / "data/processed/panel.parquet",
                               columns=["CERT", "REPDTE", "weight_quarter"])
     d = fc.merge(weights, on=["CERT", "REPDTE"], validate="one_to_one")
@@ -44,7 +45,7 @@ def test_dollar_rates_reconcile_current_and_future_loan_weights(saved):
     from srt_ml import evaluation as E
     q = pd.Timestamp("2020-03-31")
     fc = pd.read_parquet(ROOT / "data/processed/bank_forecasts_5d_total.parquet",
-                         filters=[("model", "==", "retained"), ("REPDTE", "==", q)])
+                         filters=[("model", "==", P.RETAINED_SOURCE), ("REPDTE", "==", q)])
     scope = E.commercial_groups()
     d = fc.merge(scope[scope.REPDTE.eq(q)], on=["CERT", "REPDTE"], validate="one_to_one")
     d = d[d.group.eq("hors_top100")]

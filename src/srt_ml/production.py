@@ -1,8 +1,9 @@
-"""Briques 5c et 5d : MODELES DE PRODUCTION (ceux que le pricer et le dashboard utiliseront).
+"""Briques 5c, 5d et 5e : MODELES DE PRODUCTION (ceux que le pricer et le dashboard utiliseront).
 
 Commandes :
     uv run python -m srt_ml.production train               # entraine les 5 modeles (total + 4 familles de
-                                                           # prets) et les parametres de l'hybride -> models/
+                                                           # prets), choisit hybride / lgbm brut (5e) et
+                                                           # calcule les facteurs de l'hybride -> models/
     uv run python -m srt_ml.production info                # resume des modeles sauvegardes
     uv run python -m srt_ml.production predict --cert 628  # previsions d'une banque (numero FDIC)
 
@@ -15,6 +16,9 @@ dernier call report du panel (fin de trimestre + 60 jours) ; lignes d'entraineme
 dont la fenetre de cible (t+1..t+4) est entierement publiee a cette date (« derniere cible connue ») ;
 cible plafonnee aux centiles 0,1 / 99,9 de l'entrainement ; hyperparametres choisis sur les 12
 derniers trimestres de la fenetre, puis reentrainement sur toute la fenetre.
+Choix hybride / lgbm brut (5e, docs/model_5e.md) : comme dans chaque pli, sur cette meme validation
+interne (la plus recente), par cible et par groupe, en erreur en dollars (selection.production_choice) ;
+enregistre dans models/hybrid.json avec les facteurs de l'hybride.
 
 Fichiers ecrits (petits, lisibles, versionnables : le dashboard n'a pas besoin des donnees brutes) :
     models/<nom>.txt   : les arbres, au format texte de LightGBM ;
@@ -38,6 +42,7 @@ from srt_ml import families as FA
 from srt_ml import models as M
 from srt_ml import panel as P
 from srt_ml import robustness as R
+from srt_ml import selection as S
 from srt_ml.config import ROOT
 
 MODEL_DIR = ROOT / "models"
@@ -46,10 +51,12 @@ PRODUCTION = {"name": "lgbm_total", "target": E.TARGET, "train_start": None, "ag
 # 5d : un modele par cible (total + 4 familles de prets), memes reglages
 MODEL_NAMES = {"total": PRODUCTION["name"], **{f: f"lgbm_{f}" for f in FA.FAMILIES}}
 HYBRID_FILE = "hybrid.json"
-# Decision 5d (docs/model_5d.md) : par cible, groupes ou le NIVEAU des previsions lgbm est recale sur
-# l'AR panel (hybride « niveau descendant, dispersion montante »). Ailleurs : lgbm brut.
-# Defini une seule fois, dans families.RETAINED (le meme reglage sert a l'evaluation hors echantillon).
-HYBRID_APPLY: dict[str, tuple] = FA.RETAINED
+# 5e (docs/model_5e.md) : par cible et par groupe, le NIVEAU des previsions lgbm est recale sur l'AR
+# panel (hybride « niveau descendant, dispersion montante ») SEULEMENT si l'hybride a gagne la
+# validation interne la plus recente. Le choix est enregistre dans hybrid.json (hybrid_apply()).
+# Il remplace la regle fixe de 5d (families.RETAINED, gardee pour comparaison).
+HYBRID_RULE = ("5e : hybride ou lgbm brut choisi par cible et par groupe sur la validation interne la plus "
+               "recente (12 derniers trimestres de la fenetre, meme trou), erreur en dollars")
 
 
 def latest_decision_date() -> tuple[pd.Timestamp, pd.Timestamp]:
@@ -132,15 +139,18 @@ def aggregate_latest(model: M.LgbmModel | None = None) -> pd.Series:
 # ---------------------------------------------------------------------------
 def train_all(save: bool = True, verbose: bool = True, directory=None) -> dict:
     """Entraine et sauvegarde le modele total et les 4 modeles par famille (memes reglages, meme
-    protocole ; lignes ou la cible de la famille existe, poids recalcules par famille), puis les
-    parametres de l'hybride (hybrid.json). Renvoie {cible: (modele, metadonnees)}."""
+    protocole ; lignes ou la cible de la famille existe, poids recalcules par famille), choisit
+    hybride / lgbm brut par cible et par groupe sur la validation interne la plus recente (5e), puis
+    calcule les parametres de l'hybride (hybrid.json). Renvoie {cible: (modele, metadonnees)}."""
     panel = P.load(eligible_only=True)
     out = {"total": train(save=False, verbose=verbose, panel=panel)}
     for f in FA.FAMILIES:
         out[f] = train(name=MODEL_NAMES[f], target=FA.target_column(f), save=False, verbose=verbose,
                        panel=FA.family_panel(f, panel))
+    _, date = latest_decision_date()
+    selection = {k: S.production_choice(k, m, date, panel) for k, (m, _) in out.items()}
     del panel
-    hyb = hybrid_params({k: m for k, (m, _) in out.items()})
+    hyb = hybrid_params({k: m for k, (m, _) in out.items()}, selection)
     if save:
         directory = MODEL_DIR if directory is None else directory
         for model, meta in out.values():
@@ -158,6 +168,12 @@ def load_all(directory=None) -> dict:
 def load_hybrid(directory=None) -> dict:
     directory = MODEL_DIR if directory is None else directory
     return json.loads((directory / HYBRID_FILE).read_text(encoding="utf-8"))
+
+
+def hybrid_apply(hyb: dict | None = None) -> dict[str, tuple]:
+    """Par cible, groupes ou l'hybride est applique en production (choix 5e lu dans hybrid.json)."""
+    hyb = load_hybrid() if hyb is None else hyb
+    return {k: tuple(v) for k, v in hyb["apply"].items()}
 
 
 def quarter_rows(quarter) -> pd.DataFrame:
@@ -178,16 +194,19 @@ def raw_forecasts(models: dict, quarter) -> pd.DataFrame:
     return out.merge(FA.training_domain(quarter), on=FA.KEYS, how="left", validate="one_to_one")
 
 
-def hybrid_params(models: dict) -> dict:
+def hybrid_params(models: dict, selection: dict) -> dict:
     """Parametres de l'hybride pour le DERNIER trimestre du panel, par cible et par groupe : niveau
     prevu par l'AR panel (FA.ar_fit a la date de decision du modele de production, meme regle de
     publication), agregat en dollars des previsions lgbm du groupe (banques commerciales dans le
     domaine d'entrainement, ponderees par l'encours de la cible en t), facteur = niveau / agregat,
-    et « applied » : le facteur est-il utilise (decision 5d, HYBRID_APPLY) ?"""
+    « selection » = choix 5e sur la validation interne la plus recente (selection.production_choice :
+    {cible: {groupe: {choice, val_rmse_lgbm, val_rmse_hybrid, ...}}}) et « applied » : le facteur
+    est-il utilise (hybride choisi ET agregat lgbm > 0) ? « apply » resume les groupes appliques.
+    (Le choix « hybride » exige deja une RMSE de validation plus basse, au-dela de selection.TIE_TOL.)"""
     last, date = latest_decision_date()
     fc = raw_forecasts(models, last)
-    out = {"quarter": str(last.date()), "decision_date": str(date.date()),
-           "apply": {k: list(v) for k, v in HYBRID_APPLY.items()}, "targets": {}}
+    out = {"quarter": str(last.date()), "decision_date": str(date.date()), "rule": HYBRID_RULE,
+           "apply": {}, "targets": {}}
     for k in models:
         frame = FA.frame_for(k)
         frame = frame[frame["REPDTE"] == last]
@@ -201,9 +220,11 @@ def hybrid_params(models: dict) -> dict:
             agg = float((x[f"lgbm_{k}"] * x["loans_total"]).sum() / x["loans_total"].sum())
             fit = FA.ar_fit(rates[g], real[real["group"] == g].set_index("REPDTE")["realized"], date)
             level = max(FA.ar_predict(fit, rates[g], last.to_period("Q")), E.AGG_FLOOR)
-            applied = g in HYBRID_APPLY.get(k, ()) and agg > 0
+            applied = selection[k][g]["choice"] == "hybrid" and agg > 0
             out["targets"][k][g] = {"applied": bool(applied), "factor": level / agg if applied else 1.0,
-                                    "ar_level": level, "lgbm_aggregate": agg, "n_banks": int(len(x)), "ar": fit}
+                                    "ar_level": level, "lgbm_aggregate": agg, "n_banks": int(len(x)),
+                                    "selection": selection[k][g], "ar": fit}
+        out["apply"][k] = [g for g in FA.GROUP_KEYS if out["targets"][k][g]["applied"]]
     return out
 
 
@@ -219,7 +240,7 @@ def _bank_table(quarter: pd.Timestamp) -> pd.DataFrame:
     banque : c'est ce que lit predict_bank. Colonnes :
     - lgbm_total, lgbm_<famille> : previsions LightGBM brutes (pertes des 4 trimestres suivants, % annualise) ;
     - loss_total, loss_<famille> : previsions RETENUES = brutes x facteur de l'hybride quand il
-      s'applique (dernier trimestre du panel seulement, cibles et groupes de HYBRID_APPLY) ;
+      s'applique (dernier trimestre du panel seulement, cibles et groupes choisis en 5e : hybrid_apply()) ;
     - loss_total_from_families : somme des loss_<famille> ponderees par les parts du portefeuille ;
     - group, commercial, in_total, in_<famille> : groupe de taille et domaine d'entrainement ;
     - rank_group (1 = la plus risquee), n_group, pct_group, top_decile : rang de lgbm_total parmi les
@@ -325,6 +346,18 @@ def predict_bank(cert: int) -> dict:
     }
 
 
+def print_hybrid(hyb: dict) -> None:
+    """Choix 5e et facteurs de l'hybride, par cible et par groupe (terminal)."""
+    sel = next(iter(next(iter(hyb["targets"].values())).values()))["selection"]
+    print(f"Hybride ou lgbm brut (5e) : choix sur la validation interne {sel['first_val']} -> {sel['last_val']} "
+          "(RMSE en dollars de la validation entre parentheses)")
+    for k, groups in hyb["targets"].items():
+        print(f"  {k} : " + " ; ".join(
+            f"{g} lgbm {p['lgbm_aggregate']:.2f}, AR panel {p['ar_level']:.2f}, facteur {p['factor']:.2f}"
+            f" (validation lgbm {p['selection']['val_rmse_lgbm']:.3f} / hybride {p['selection']['val_rmse_hybrid']:.3f})"
+            + (" -> hybride applique" if p["applied"] else " -> lgbm brut") for g, p in groups.items()))
+
+
 def main(argv: list[str]) -> None:
     cmd = argv[1] if len(argv) > 1 else ""
     if cmd == "train":
@@ -333,16 +366,13 @@ def main(argv: list[str]) -> None:
         agg = aggregate_latest(out["total"][0])
         print(f"Prevision agregee au {meta['last_panel_quarter']} (pertes des 4 trimestres suivants, % des "
               "encours, LightGBM brut) : " + ", ".join(f"{g} {agg[g]:.2f}" for g in E.GROUPS))
-        hyb = load_hybrid()
-        for k, groups in hyb["targets"].items():
-            print(f"  {k} : " + " ; ".join(
-                f"{g} lgbm {p['lgbm_aggregate']:.2f}, AR panel {p['ar_level']:.2f}, facteur {p['factor']:.2f}"
-                + (" (applique)" if p["applied"] else " (non applique)") for g, p in groups.items()))
+        print_hybrid(load_hybrid())
     elif cmd == "info":
         for name in MODEL_NAMES.values():
             _, meta = load(name)
             print(name + " : " + ", ".join(f"{k} {meta[k]}" for k in (
                 "target", "decision_date", "train_limit", "n_train", "n_trees", "trained_at")))
+        print_hybrid(load_hybrid())
     elif cmd == "predict":
         if "--cert" not in argv:
             raise SystemExit("Utiliser : predict --cert <numero FDIC>")

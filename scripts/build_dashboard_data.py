@@ -65,6 +65,8 @@ def build_meta() -> dict:
     fred = _manifest(ROOT / "data" / "raw" / "fred" / "manifest.json")
     market = _manifest(ROOT / "data" / "raw" / "market" / "manifest.json")
     model = json.loads((PR.MODEL_DIR / "lgbm_total.json").read_text(encoding="utf-8"))
+    hyb = PR.load_hybrid()
+    sel = hyb["targets"]["total"]["top100"].get("selection", {})       # 5e : choix hybride / lgbm brut
     last, decision = PR.latest_decision_date()
     import plotly
     import streamlit
@@ -77,6 +79,8 @@ def build_meta() -> dict:
         "model": {"name": model["name"], "family": "LightGBM", "trained_at": model["trained_at"],
                   "train_limit": model["train_limit"], "n_trees": model["n_trees"],
                   "n_train": model["n_train"], "lightgbm": model.get("lightgbm")},
+        "hybrid": {"rule": hyb.get("rule"), "apply": hyb.get("apply"),
+                   "validation": [sel.get("first_val"), sel.get("last_val")]},
         "versions": {"streamlit": streamlit.__version__, "plotly": plotly.__version__},
     }
 

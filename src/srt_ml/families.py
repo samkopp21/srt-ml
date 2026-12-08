@@ -286,9 +286,11 @@ def ar_predict(fit: dict, r: pd.Series, quarter) -> float:
 GROUP_KEYS = ("top100", "hors_top100")
 # nom du modele -> groupes ou le niveau est recale sur l'AR panel (ailleurs : lgbm inchange)
 HYBRIDS = {"hybrid": GROUP_KEYS, "hybrid_small": ("hors_top100",)}
-# DECISION 5d (docs/model_5d.md) : par cible, groupes ou l'hybride est RETENU (modele « retained » des
-# fichiers de previsions, et facteurs appliques par production.predict_bank). Cible absente = lgbm brut.
-# REGLE FIXEE PAR SAM le 14/11/2026 (revision du soir), deux cas seulement, sans choix cible par cible :
+# REGLE FIXE DE 5d (docs/model_5d.md), modele « retained » des fichiers de previsions. REMPLACEE en 5e
+# (docs/model_5e.md, src/srt_ml/selection.py) par un choix fait dans chaque pli sur la validation
+# interne (modele « selected ») ; la production lit son choix dans models/hybrid.json. Gardee pour
+# comparaison (elle avait ete choisie en regardant les annees de test). Cible absente = lgbm brut.
+# Regle fixee par Sam le 14/11/2026 (revision du soir), deux cas seulement, sans choix cible par cible :
 # - les 4 FAMILLES : hybride dans LES DEUX groupes (top 100 et hors top 100), car l'AR panel de la
 #   famille donne un meilleur niveau en dollars que lgbm agrege dans les 8 cas sur 8 (docs/model_5d.md) ;
 # - la perte TOTALE : hybride hors top 100, lgbm brut pour le top 100 (resultat de 5c, confirme en 5d).

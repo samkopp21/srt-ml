@@ -251,13 +251,16 @@ def test_coherence_on_a_real_bank():
 @needs_production
 def test_predict_bank_jpmorgan():
     """JPMorgan (CERT 628) : dernier trimestre du panel, top 100, previsions finies et plausibles
-    pour le total et les 4 familles, total reconstitue proche du total, pas d'hybride (top 100)."""
+    pour le total et les 4 familles, total reconstitue proche du total, hybride du top 100 applique ou
+    non selon le choix de production (5e, models/hybrid.json)."""
     last, _ = PROD.latest_decision_date()
     p = PROD.predict_bank(628)
+    par = PROD.load_hybrid()["targets"]["total"]["top100"]
     assert p["cert"] == 628 and "JPMORGAN" in p["name"].upper() and p["state"] == "OH"
     assert p["quarter"] == str(last.date()) and p["is_latest_quarter"]
     assert p["group"] == "top100" and p["commercial"] and p["in_domain"]
-    assert 0.1 < p["loss_total"] < 3.0 and p["loss_total"] == p["loss_total_lgbm"] and not p["hybrid_applied"]
+    assert 0.1 < p["loss_total"] < 3.0 and p["hybrid_applied"] == par["applied"]
+    assert p["loss_total"] == pytest.approx(p["loss_total_lgbm"] * par["factor"])
     assert set(p["loss_by_family"]) == set(FA.FAMILIES) and all(np.isfinite(v) for v in p["loss_by_family"].values())
     assert p["loss_by_family"]["con"] > p["loss_by_family"]["re"]              # cartes de credit > immobilier
     assert all(p["family_in_domain"].values()) and sum(p["family_share"].values()) == pytest.approx(100.0, abs=0.01)
@@ -269,7 +272,7 @@ def test_predict_bank_jpmorgan():
 @needs_production
 def test_predict_bank_small_bank_and_table():
     """Une petite banque (celle du milieu du classement de risque du hors top 100) : hybride applique
-    selon HYBRID_APPLY (prevision retenue = lgbm x facteur du groupe), rang dans son groupe coherent
+    selon le choix de production 5e (prevision retenue = lgbm x facteur du groupe), rang dans son groupe coherent
     avec la table ; une banque disparue garde son dernier trimestre et le dit ; CERT inconnu : erreur."""
     t = PROD.bank_table()
     hyb = PROD.load_hybrid()
@@ -278,7 +281,7 @@ def test_predict_bank_small_bank_and_table():
     p = PROD.predict_bank(int(row["CERT"]))
     par = hyb["targets"]["total"]["hors_top100"]
     assert p["group"] == "hors_top100" and p["is_latest_quarter"] and p["in_domain"]
-    assert p["hybrid_applied"] == par["applied"] == ("hors_top100" in PROD.HYBRID_APPLY.get("total", ()))
+    assert p["hybrid_applied"] == par["applied"] == ("hors_top100" in PROD.hybrid_apply(hyb)["total"])
     assert p["loss_total"] == pytest.approx(p["loss_total_lgbm"] * par["factor"])
     assert 0.3 < par["factor"] < 3.0 and par["ar_level"] > 0 and par["lgbm_aggregate"] > 0
     assert p["n_group"] == len(small) > 3000 and abs(p["risk_percentile"] - 0.5) < 0.01 and not p["top_decile"]
@@ -312,4 +315,4 @@ def test_production_hybrid_parameters():
         for g, p in hyb["targets"][k].items():
             assert p["ar"]["train_limit"] == meta["train_limit"] and p["ar"]["last_known_quarter"] == str(last.to_period("Q"))
             expected = p["ar_level"] / p["lgbm_aggregate"] if p["applied"] else 1.0
-            assert p["factor"] == pytest.approx(expected) and p["applied"] == (g in PROD.HYBRID_APPLY.get(k, ()))
+            assert p["factor"] == pytest.approx(expected) and p["applied"] == (g in PROD.hybrid_apply(hyb)[k])

@@ -134,6 +134,19 @@ def age_weights(repdte: pd.Series, date: pd.Timestamp, half_life_years: float) -
     return 0.5 ** (age / float(half_life_years))
 
 
+def inner_split(train: pd.DataFrame) -> tuple[np.ndarray, np.ndarray, pd.Timestamp]:
+    """Decoupage INTERNE d'une fenetre d'entrainement (choix des hyperparametres ; 5e : choix hybride /
+    lgbm brut) : validation = les INNER_VAL_QUARTERS derniers trimestres de la fenetre ; entrainement
+    interne = lignes dont la cible etait publiee a la date de decision du premier trimestre de
+    validation (meme regle, meme trou). Renvoie (masque entrainement interne, masque validation,
+    premier trimestre de validation)."""
+    quarters = np.sort(train["REPDTE"].unique())
+    first_val = pd.Timestamp(quarters[-INNER_VAL_QUARTERS])
+    is_val = (train["REPDTE"] >= first_val).to_numpy()
+    is_tr = published_by(train["REPDTE"], first_val + decision_lag()).to_numpy()
+    return is_tr, is_val, first_val
+
+
 def fit_at(panel: pd.DataFrame, model, date: pd.Timestamp, target: str = TARGET, train_start=None,
            age_half_life: float | None = None):
     """Entraine `model` pour une decision prise a `date` en n'utilisant QUE les lignes autorisees
@@ -151,10 +164,7 @@ def fit_at(panel: pd.DataFrame, model, date: pd.Timestamp, target: str = TARGET,
     if hasattr(model, "tune"):
         # validation interne : les INNER_VAL_QUARTERS derniers trimestres de la fenetre ;
         # entrainement interne : meme regle de publication, vue de leur premier trimestre
-        quarters = np.sort(train["REPDTE"].unique())
-        first_val = pd.Timestamp(quarters[-INNER_VAL_QUARTERS])
-        is_val = (train["REPDTE"] >= first_val).to_numpy()
-        is_tr = published_by(train["REPDTE"], first_val + decision_lag()).to_numpy()
+        is_tr, is_val, _ = inner_split(train)
         ilo, ihi = cap_bounds(y[is_tr])
         model.tune(X[is_tr], np.clip(y[is_tr], ilo, ihi), w[is_tr], X[is_val], y[is_val], w_val[is_val])
     model.fit(X, np.clip(y, lo, hi), w)
