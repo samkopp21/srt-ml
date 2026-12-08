@@ -37,4 +37,4 @@ Genere par `uv run python -m srt_ml.selection report` (etapes : `run --target <c
 
 ## Points douteux
 - Fenetre de 12 trimestres courte et souvent calme : choix bruite. Une fenetre plus longue (variante ci-dessus) retrouve le gain hors top 100 et en entreprises mais perd en immobilier et « autres » : aucune regle honnete ne reproduit 5d partout. Choix de la fenetre a decider par Sam (la changer apres ce resultat serait un nouveau regard sur le test).
-- Leger avantage de lgbm sur la validation : son nombre d'arbres y a ete choisi (arret precoce, erreur par banque). Les exemples chiffres de 6b / 6c (docs/pricer_6b.md, pricer_6c.md) datent de la regle fixe de 5d.
+- Leger avantage de lgbm sur la validation : son nombre d'arbres y a ete choisi (arret precoce, erreur par banque). Les exemples chiffres de 6b / 6c (docs/pricer_6b.md, pricer_6c.md) dataient de la regle fixe de 5d ; recalcules en 8d avec la regle 5e (voir docs/dashboard_8d.md).

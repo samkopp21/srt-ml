@@ -3,27 +3,19 @@
 from __future__ import annotations
 
 import html
-import subprocess
-import sys
-import time
 
 import streamlit as st
 
-from lib import data, theme
+from lib import data, theme, update
 
 MODEL_KEY = "backtest_model"
 MODEL_CHOICES = {"lgbm": "LightGBM", "rf": "Random forest"}
 
-# Local update pipeline: each step only downloads what is missing, then rebuilds what depends on it.
-UPDATE_STEPS = [
-    ("FRED series", ["-m", "srt_ml.data_fred", "update"]),
-    ("FDIC call reports (missing quarters)", ["-m", "srt_ml.data_fdic", "update"]),
-    ("Market prices", ["-m", "srt_ml.data_market", "update"]),
-    ("Rebuild panel (cleaning, target, features)", ["-m", "srt_ml.panel", "build", "--all"]),
-    ("Retrain production models", ["-m", "srt_ml.production", "train"]),
-    ("Pricer parameters", ["-m", "srt_ml.pricer_params", "build"]),
-    ("Dashboard files", [str(data.ROOT / "scripts" / "build_dashboard_data.py")]),
-]
+# Local update pipeline (lib/update.py): each step only downloads what is missing, then rebuilds what
+# depends on it. Kept under this name for the tests and older imports.
+UPDATE_STEPS = update.STEPS
+ONLINE_UPDATE_HELP = ("Disabled in the online version: it ships a light, pre-computed copy of the data and "
+                      "cannot download or retrain. The author refreshes it locally, then publishes the new copy.")
 
 
 def selected_model() -> str:
@@ -39,30 +31,31 @@ def _kv(rows: list[tuple[str, str]]) -> str:
 @st.dialog("Update data")
 def _update_dialog() -> None:
     st.markdown("Runs the local pipeline: download the missing FRED / FDIC / market data, rebuild the panel, "
-                "retrain the production models and rebuild the dashboard files. Expect **5 to 10 minutes** "
-                "(more if several FDIC quarters are missing). Requires an internet connection and the FRED key "
-                "in `.env`.")
+                "retrain the production models, rebuild the dashboard files and the online copy (deploy/). "
+                "Expect **about 10 minutes** when one FDIC quarter is new (more if several are missing). "
+                "Requires an internet connection and the FRED key in `.env`.")
     for i, (label, _) in enumerate(UPDATE_STEPS, 1):
         st.caption(f"{i}. {label}")
-    if st.button("Run update", type="primary", width="stretch"):
-        ok = True
+    if st.button("Run update", type="primary", width="stretch",
+                 help="Starts the steps above in order and stops at the first error, showing its message."):
+        ok, total = True, 0.0
         with st.status("Updating…", expanded=True) as status:
             for label, args in UPDATE_STEPS:
-                t0 = time.time()
                 st.write(f"{label}…")
-                proc = subprocess.run([sys.executable, *args], cwd=data.ROOT, capture_output=True, text=True,
-                                      encoding="utf-8", errors="replace")
-                if proc.returncode != 0:
+                result = update.run_step(label, args)
+                total += result.seconds
+                if not result.ok:
                     ok = False
-                    status.update(label=f"Failed at: {label}", state="error")
-                    st.code((proc.stdout[-1500:] + "\n" + proc.stderr[-2500:]).strip() or "no output")
+                    status.update(label=f"Failed at: {label}", state="error", expanded=True)
+                    st.code(result.output)
                     break
-                st.write(f"done in {time.time() - t0:.0f} s")
-            if ok:
-                status.update(label="Update complete", state="complete")
+                st.write(f"done in {result.seconds:.0f} s")
+            if ok:   # stays open so the time of each step remains visible
+                status.update(label=f"Update complete in {total / 60:.1f} min", state="complete", expanded=True)
         if ok:
             data.clear_caches()
-            st.button("Reload the app", on_click=lambda: None)
+            st.button("Reload the app", on_click=lambda: None,
+                      help="Reloads every page with the new data and models.")
 
 
 def render() -> None:
@@ -83,17 +76,20 @@ def render() -> None:
         ]) + "</div>")
         st.html("<div class='srt-side-block'><div class='srt-side-title'>Back-test model</div></div>")
         st.segmented_control("Back-test model", options=list(MODEL_CHOICES), format_func=MODEL_CHOICES.get,
-                             key=MODEL_KEY, default="lgbm", label_visibility="collapsed", width="stretch")
+                             key=MODEL_KEY, default="lgbm", label_visibility="collapsed", width="stretch",
+                             help="Model shown as the comparison in the Model performance tab (historical "
+                                  "back-test only).")
         st.caption("Drives the back-test views. Bank forecasts and the SRT pricer always use the production "
                    "LightGBM model.")
         st.html("<div class='srt-side-block'><div class='srt-side-title'>Session</div></div>")
-        online = data.is_online()
+        online = data.ONLINE
         if st.button("Update data", icon=":material/sync:", width="stretch", disabled=online,
-                     help=("Disabled online: the hosted app ships pre-computed data only. Run the app locally "
-                           "to download new quarters and retrain.") if online else
-                     "Download the missing quarters, rebuild the panel, retrain and rebuild the dashboard files."):
+                     help=ONLINE_UPDATE_HELP if online else
+                     "Download the missing quarters, rebuild the panel, retrain and rebuild the dashboard files "
+                     "(about 10 minutes)."):
             _update_dialog()
         if online:
-            st.caption("Online version: data refreshed by the author, update disabled.")
+            st.caption("Online version: a light copy of the data, refreshed by the author. Update data runs only "
+                       "in the local version of the app.")
         st.toggle("Light mode", key=theme.MODE_KEY, help="Light theme for projection. Switches the whole "
                   "interface and every chart.")

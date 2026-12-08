@@ -1,4 +1,4 @@
-﻿"""Tests legers du dashboard (brique 8a).
+"""Tests legers du dashboard (brique 8a).
 
 1. les fichiers de data/dashboard/ se construisent (dans un dossier temporaire) et sont petits ;
 2. chaque page s'execute sans erreur (AppTest de Streamlit, comme un vrai navigateur sans affichage) ;
@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "app"
 sys.path.insert(0, str(APP))
 
-PAGES = ["app_pages/0_Style_preview.py", "app_pages/1_Overview.py", "app_pages/2_Bank_explorer.py",
+PAGES = ["app_pages/1_Overview.py", "app_pages/2_Bank_explorer.py",
          "app_pages/3_Model_performance.py", "app_pages/4_Features.py", "app_pages/5_SRT_pricer.py",
          "app_pages/6_Data_and_method.py"]
 
@@ -56,8 +56,11 @@ def test_dashboard_files_build(built):
     assert s[s.scope != "top100"].groupby("scope")["STALP"].nunique().min() >= 50
     valid_top = b[b.in_total.fillna(False) & b.LNLSGR.gt(0) & b.loss_total.notna() & b.group.eq("top100")]
     assert s[s.scope == "top100"].n_banks.sum() == len(valid_top)
-    paths = pd.read_parquet(built / "example_deal_paths.parquet")
-    assert paths["tranche_loss"].between(0, 1).all()
+    assert not (built / "example_deal_paths.parquet").exists()          # page Style preview retiree (8d)
+    hist = pd.read_parquet(built / "explorer_bank_history.parquet")
+    assert set(hist["CERT"]) <= set(b["CERT"]) and not hist.duplicated(["CERT", "REPDTE"]).any()
+    feats = pd.read_parquet(built / "explorer_features.parquet")
+    assert len(feats) == len(b) and feats["REPDTE"].nunique() == 1
 
 
 def test_theme_dark_and_light():

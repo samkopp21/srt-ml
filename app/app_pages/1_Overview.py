@@ -35,7 +35,8 @@ with st.expander("How to read the aggregate forecast"):
 history = data.losses_history()
 components.section("Loss cycles", "observed · Federal Reserve · since 1985")
 years = st.slider("History years", int(history.date.dt.year.min()), int(history.date.dt.year.max()),
-                  (int(history.date.dt.year.min()), int(history.date.dt.year.max())), key="overview_years")
+                  (int(history.date.dt.year.min()), int(history.date.dt.year.max())), key="overview_years",
+                  help="First and last year shown on the loss-cycle chart below.")
 h = history[history.date.dt.year.between(*years)]
 C.show(C.line_chart(h, "date", [C.Series("toutes", "All banks", emphasis=True),
                                C.Series("top100", "Top 100", "blue"),
@@ -49,10 +50,13 @@ with left:
     components.section("Geography of forecast risk", "state of headquarters")
     a, b = st.columns(2)
     scope = a.selectbox("Bank group", ["hors_top100", "toutes", "top100"],
-                        format_func=theme.GROUP_LABELS.get, key="overview_group")
+                        format_func=theme.GROUP_LABELS.get, key="overview_group",
+                        help="Banks included in the map: smaller banks (default), all banks or the 100 largest.")
     statistic = b.selectbox("State statistic", ["median", "weighted"],
                             format_func=lambda v: "Median bank forecast" if v == "median" else "Loan-weighted mean",
-                            key="overview_statistic")
+                            key="overview_statistic",
+                            help="Median: the typical bank of the state, each bank counts once. Loan-weighted mean: "
+                                 "large lenders weigh more, closer to the state's dollar losses.")
     sf = data.state_forecast(scope, statistic)
     label = "Median bank forecast" if statistic == "median" else "Loan-weighted mean"
     if sf.empty:
@@ -78,7 +82,8 @@ with right:
                         "As of": latest.date.dt.strftime("%d %b %Y")})
     components.html_table(tab, {"Value": "{:,.2f}"})
     series = st.selectbox("Macro history", list(latest.series_id),
-                          format_func=dict(zip(latest.series_id, latest.label)).get, key="overview_macro")
+                          format_func=dict(zip(latest.series_id, latest.label)).get, key="overview_macro",
+                          help="Macro series drawn below, since 2000 (FRED data).")
     d = macro[macro.series_id == series].sort_values("date")
     if d.empty:
         st.info("No observations are available for this macro series.")

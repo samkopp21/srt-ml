@@ -21,6 +21,105 @@ INPUT_KEYS = ("loss_source", "bank_cert", "manual_group", "override_losses", "po
               *[f"{prefix}_{f}" for prefix in ("mix", "loss", "lgd") for f in FAMILIES])
 
 
+# Help bubbles (8d): plain English, one or two sentences per input.
+HELP = {
+    "loss_source": "Where next-year losses come from: the model forecast for an FDIC bank, or your own loss "
+                   "rates for each loan type.",
+    "bank_cert": "Bank whose latest call report drives the loss forecast. Type part of its name or its FDIC "
+                 "certificate number (CERT).",
+    "manual_group": "Bank size group used for the long-run loss averages and the crisis history when losses are "
+                    "entered by hand: top 100 banks or smaller banks.",
+    "override_losses": "Replace the model's next-year loss rates with your own estimates, loan type by loan type.",
+    "loss": "Expected net loss on {label} loans over the next year, in % of their balance (negative = net "
+            "recoveries). From year 2 the rate moves back towards the segment's long-run average.",
+    "pool_amount": "Size of the loan pool whose first losses the investor covers, in millions of dollars. It is "
+                   "entered separately from the bank's balance sheet.",
+    "mix": "Share of {label} loans in the pool. The other sliders adjust so the four shares always add up "
+           "to 100%.",
+    "pool_states": "States where the pooled loans are located; each selected state gets the same weight. They set "
+                   "the regional correlation and crisis history. Empty: the bank's headquarters region for smaller "
+                   "banks, national for the top 100 and manual deals.",
+    "attach": "Pool loss level at which the tranche starts to lose money, in % of the pool. 0% means a first-loss "
+              "tranche.",
+    "detach": "Pool loss level at which the tranche is wiped out, in % of the pool. Tranche size = detachment "
+              "minus attachment.",
+    "maturity": "Life of the protection in years (4 to 6 for a typical SRT). Losses are simulated year by year "
+                "over this period.",
+    "required_yield": "The minimum annual return the investor wants for this risk (risk-free rate plus a risk "
+                      "premium, typically 10-15% for first-loss SRT). The fair coupon is the coupon that makes the "
+                      "expected cash flows, discounted at this yield, worth exactly the notional invested. A higher "
+                      "required yield raises the fair coupon but does not change the loss distribution (VaR, ES, "
+                      "wipe-out probability).",
+    "has_coupon": "Tick to enter the coupon offered by the bank. The verdict then compares it with the fair "
+                  "coupon (GO / NO-GO).",
+    "coupon": "Annual coupon offered on the tranche, in %, paid on the tranche notional still outstanding. "
+              "GO when it is at least the fair coupon; the margin is shown in basis points.",
+    "quality": "Your view of the pool against the bank's whole loan book: 1 = same quality, 0.5 = half the "
+               "losses. It scales the model forecast and the long-run average, not losses you type in.",
+    "amortization": "Share of performing loans repaid each year: losses then apply to a shrinking pool. The "
+                    "investor tranche itself does not amortize (sequential structure).",
+    "finite_pool": "Tick to give the number of loans, for small pools where single defaults matter. Unticked, "
+                   "the pool is treated as very large (smooth losses).",
+    "n_loans": "Number of equal-sized loans in the pool. Adds the randomness of individual defaults on top of "
+               "the economic factor.",
+    "lgd": "Loss given default for {label} loans: the share of a loan that is lost when the borrower defaults. "
+           "It turns expected losses into default probabilities.",
+    "rho_multiplier": "Scales the asset correlation (ρ). Higher correlation makes losses arrive together: a "
+                      "fatter tail and, for a first-loss tranche, often a lower fair coupon.",
+    "rho_mode": "Estimated: correlation measured on US bank loss history by loan type and region. Basel: the "
+                "regulatory formula, shown for comparison only.",
+    "copula": "How defaults cluster. Gaussian is the standard Vasicek model; Student produces more extreme "
+              "joint losses (fatter tails).",
+    "student_df": "Degrees of freedom of the Student copula, used only when Copula = Student. Lower values "
+                  "mean more extreme joint losses.",
+    "phi": "How much a bad year tends to be followed by another bad year (0 = independent years). The default "
+           "is estimated on US bank loss history.",
+    "half_life": "Speed at which the year-one loss rate returns to the segment's long-run average: number of "
+                 "years to close half of the gap.",
+    "longrun": "Period of the long-run average loss rate the forecast reverts to: 1985-2025 (includes the S&L "
+               "and 2008 crises) or 2000-2025.",
+    "n_sims": "Number of Monte Carlo paths. More paths give more stable figures but take longer.",
+    "tail_enabled": "Also require the 5th-percentile IRR to reach the floor below before giving GO. Off by "
+                    "default: the tail-floor coupon is then shown for information only.",
+    "irr_floor": "Minimum annual return accepted in the worst 5% of paths. The tail-floor coupon is the coupon "
+                 "that reaches it; it changes the verdict only when the box above is ticked.",
+    "result_view": "Choose which analysis of the priced deal to display.",
+    "replay_lead": "Start each crisis replay one year before the worst year of the crisis instead of at its "
+                   "first year.",
+    "price_deal": "Runs the Monte Carlo simulation with the inputs on the left. Identical inputs reuse the "
+                  "previous result.",
+    "add_comparison": "Keeps this deal's key figures in a side-by-side table for the current session.",
+    "clear_comparison": "Empties the comparison table.",
+    "export": {"metrics.csv": "Every input and result of the priced deal, one row each, with its unit.",
+               "cashflows.csv": "Expected cash flows of the tranche year by year (losses, coupons, principal).",
+               "summary.txt": "A readable text summary of the deal, its verdict and its guardrails."},
+}
+
+HOW_TO_READ = """
+**Fair coupon.** The annual coupon that makes the investor's expected cash flows, discounted at the required
+yield, worth exactly the amount invested in the tranche. A coupon above it pays more than required on average.
+
+**Decision.** With a proposed coupon: **GO** if it is at least the minimum coupon (the fair coupon, and the
+tail-floor coupon when the optional tail criterion is on), otherwise **NO-GO**; the margin is proposed minus fair,
+in basis points. Without a proposed coupon the page shows the fair coupon only.
+
+**Tranche risk.** Losses over the whole life, in % of the tranche. *Expected loss* is the average over all
+paths. *VaR 95 / 99* is the loss not exceeded in 95% / 99% of paths; *ES* is the average loss in the worst 5% /
+1%. *Wipeout probability* is the share of paths where the tranche loses everything.
+
+**IRR.** The investor's annual return on each simulated path, at the proposed coupon (or the fair coupon).
+*p5* and *p1* are the returns in bad cases: only 5% / 1% of paths do worse.
+
+**Where the losses come from.** Year 1 uses the bank forecast of the model (or your inputs) times the pool
+quality, then moves back to the segment's long-run average (half-life). A one-factor Vasicek model with
+regional correlation and a persistent economic factor spreads these expected losses into a distribution, using
+the LGD of each loan type.
+
+**Caution.** Probabilities are estimated from US bank history, not market prices: this is an analysis tool,
+not a market quote. Read the guardrails before using a price.
+"""
+
+
 def rebalance(changed):
     mix = {f: st.session_state[f"mix_{f}"] for f in FAMILIES}
     for f, value in pricing.rebalance_mix(mix, changed, mix[changed]).items():
@@ -35,17 +134,23 @@ def render_inputs():
     for f, value in zip(FAMILIES, (60, 30, 10, 0)):
         st.session_state.setdefault(f"mix_{f}", value)
     UI.section("Deal setup", "USD · annual rates")
-    source = st.radio("Loss forecast source", ["FDIC bank", "Manual losses"], horizontal=True, key="loss_source")
+    source = st.radio("Loss forecast source", ["FDIC bank", "Manual losses"], horizontal=True, key="loss_source",
+                      help=HELP["loss_source"])
     bank, cert, group = None, None, "hors_top100"
     if source == "FDIC bank":
         index = data.bank_index()
+        if data.ONLINE:                       # online copy: forecasts for latest-report banks only
+            index = index[index["in_latest"]]
         labels = dict(zip(index.CERT.astype(int), index.label))
         certs = list(labels)
         cert = st.selectbox("Bank · search name or CERT", certs, key="bank_cert",
-                            index=certs.index(21074) if 21074 in certs else 0, format_func=labels.get)
+                            index=certs.index(21074) if 21074 in certs else 0, format_func=labels.get,
+                            help=HELP["bank_cert"])
         try:
             with st.spinner("Loading bank forecast…"):
                 bank = pricing.bank_prediction(cert)
+        except pricing.LocalDataRequired as exc:
+            st.warning(str(exc))
         except (KeyError, ValueError, ImportError, OSError):
             st.error("Bank forecast unavailable. Select another bank or use manual losses.")
         if bank:
@@ -63,7 +168,7 @@ def render_inputs():
             group = bank["group"]
     else:
         group = st.selectbox("Reference segment", ["hors_top100", "top100"],
-                             format_func=theme.GROUP_LABELS.get, key="manual_group")
+                             format_func=theme.GROUP_LABELS.get, key="manual_group", help=HELP["manual_group"])
     identity = (source, cert)
     if (st.session_state.get("forecast_identity") != identity
             or any(f"loss_{f}" not in st.session_state for f in FAMILIES)):
@@ -72,59 +177,68 @@ def render_inputs():
             st.session_state[f"loss_{f}"] = float(value if value is not None else fallback)
         st.session_state["forecast_identity"] = identity if bank or source == "Manual losses" else None
         st.session_state["override_losses"] = False
-    override = source == "Manual losses" or st.checkbox("Override model losses", key="override_losses")
+    override = source == "Manual losses" or st.checkbox("Override model losses", key="override_losses",
+                                                        help=HELP["override_losses"])
     with st.expander("Next-year losses by loan type", expanded=source == "Manual losses"):
         st.caption("Annual % of each loan type's balance. Negative forecasts mean net recoveries; pricing floors them at zero.")
         losses = {f: st.number_input(theme.FAMILY_LABELS[f] + " loss (%)", -10.0, 100.0,
-                                     step=0.05, format="%.3f", key=f"loss_{f}", disabled=not override)
+                                     step=0.05, format="%.3f", key=f"loss_{f}", disabled=not override,
+                                     help=HELP["loss"].format(label=theme.FAMILY_LABELS[f].lower()))
                   for f in FAMILIES}
         if bank:
             missing = [theme.FAMILY_LABELS[f] for f in FAMILIES if not bank["family_in_domain"][f]]
             if missing:
                 st.caption("Outside this bank model's domain: " + ", ".join(missing) + ". Review the pool allocation.")
     UI.section("Reference pool", "Separate from the bank balance sheet")
-    amount = st.number_input("Pool amount ($ million)", 1.0, 100000.0, 150.0, step=50.0, key="pool_amount")
+    amount = st.number_input("Pool amount ($ million)", 1.0, 100000.0, 150.0, step=50.0, key="pool_amount",
+                             help=HELP["pool_amount"])
     for f in FAMILIES:
-        st.slider(theme.FAMILY_LABELS[f] + " allocation (%)", 0, 100, key=f"mix_{f}", on_change=rebalance, args=(f,))
+        st.slider(theme.FAMILY_LABELS[f] + " allocation (%)", 0, 100, key=f"mix_{f}", on_change=rebalance, args=(f,),
+                  help=HELP["mix"].format(label=theme.FAMILY_LABELS[f].lower()))
     shares = {f: st.session_state[f"mix_{f}"] / 100 for f in FAMILIES}
     st.caption("Allocation total: 100% · other sliders rebalance proportionally.")
     states = st.multiselect("Pool states", list(C.STATE_NAMES), key="pool_states",
         format_func=lambda code: f"{C.STATE_NAMES[code]} ({code})",
-        help="Selected states receive equal weights. Empty: headquarters region for smaller banks; national for top 100 or manual deals.")
+        help=HELP["pool_states"])
     UI.section("Tranche & return")
     c1, c2 = st.columns(2)
-    attach = c1.number_input("Attachment (%)", 0.0, 99.0, 0.0, step=0.5, key="attach")
-    detach = c2.number_input("Detachment (%)", 0.1, 100.0, 10.0, step=0.5, key="detach")
-    maturity = st.slider("Maturity (years)", 4, 6, 4, key="maturity")
-    required = st.number_input("Required annual yield (%)", 0.0, 100.0, 10.0, step=0.5, key="required_yield")
-    has_coupon = st.checkbox("Enter a proposed coupon", key="has_coupon")
+    attach = c1.number_input("Attachment (%)", 0.0, 99.0, 0.0, step=0.5, key="attach", help=HELP["attach"])
+    detach = c2.number_input("Detachment (%)", 0.1, 100.0, 10.0, step=0.5, key="detach", help=HELP["detach"])
+    maturity = st.slider("Maturity (years)", 4, 6, 4, key="maturity", help=HELP["maturity"])
+    required = st.number_input("Required annual yield (%)", 0.0, 100.0, 10.0, step=0.5, key="required_yield",
+                               help=HELP["required_yield"])
+    has_coupon = st.checkbox("Enter a proposed coupon", key="has_coupon", help=HELP["has_coupon"])
     coupon = st.number_input("Proposed annual coupon (%)", 0.0, 200.0, 15.0, step=0.25,
-                             disabled=not has_coupon, key="coupon")
+                             disabled=not has_coupon, key="coupon", help=HELP["coupon"])
     with st.expander("Advanced assumptions"):
         st.caption("Pool quality and amortization are investor assumptions, not model estimates.")
-        quality = st.slider("Pool quality multiplier", 0.2, 2.0, 1.0, step=0.05, key="quality",
-            help="1 = bank quality; 0.5 = half its losses. Applies to model and long-run losses, not manual overrides.")
-        amort = st.slider("Annual amortization (%)", 0, 50, 0, key="amortization",
-            help="Sequential repayments reduce the bank's retained portion; the investor tranche does not amortize.")
-        finite = st.checkbox("Specify number of loans", key="finite_pool")
+        quality = st.slider("Pool quality multiplier", 0.2, 2.0, 1.0, step=0.05, key="quality", help=HELP["quality"])
+        amort = st.slider("Annual amortization (%)", 0, 50, 0, key="amortization", help=HELP["amortization"])
+        finite = st.checkbox("Specify number of loans", key="finite_pool", help=HELP["finite_pool"])
         loans = st.number_input("Number of equal-sized loans", 1, 50_000_000, 3000, step=100,
-                                 disabled=not finite, key="n_loans")
+                                 disabled=not finite, key="n_loans", help=HELP["n_loans"])
         lgd = {f: st.slider(theme.FAMILY_LABELS[f] + " LGD (%)", 1, 100,
-                            round(PP.lgd_for(f) * 100), key=f"lgd_{f}") / 100 for f in FAMILIES}
-        rho = st.slider("ρ multiplier", 0.25, 3.0, 1.0, step=0.05, key="rho_multiplier")
+                            round(PP.lgd_for(f) * 100), key=f"lgd_{f}",
+                            help=HELP["lgd"].format(label=theme.FAMILY_LABELS[f].lower())) / 100 for f in FAMILIES}
+        rho = st.slider("ρ multiplier", 0.25, 3.0, 1.0, step=0.05, key="rho_multiplier", help=HELP["rho_multiplier"])
         rho_mode = st.selectbox("Correlation estimate", ["estimated", "basel"], key="rho_mode",
-            format_func=lambda v: "Estimated regional ρ" if v == "estimated" else "Basel ρ (comparison)")
-        copula = st.selectbox("Copula", ["gaussian", "student"], format_func=str.title, key="copula")
-        nu = st.slider("Student degrees of freedom (ν)", 2, 30, 5, key="student_df")
-        phi = st.slider("Factor persistence (φ)", 0.0, 0.95, round(PP.phi(), 2), step=0.01, key="phi")
-        half = st.slider("Mean-reversion half-life (years)", 0.0, 10.0, 2.0, step=0.5, key="half_life")
+            format_func=lambda v: "Estimated regional ρ" if v == "estimated" else "Basel ρ (comparison)",
+            help=HELP["rho_mode"])
+        copula = st.selectbox("Copula", ["gaussian", "student"], format_func=str.title, key="copula",
+                              help=HELP["copula"])
+        nu = st.slider("Student degrees of freedom (ν)", 2, 30, 5, key="student_df", help=HELP["student_df"])
+        phi = st.slider("Factor persistence (φ)", 0.0, 0.95, round(PP.phi(), 2), step=0.01, key="phi",
+                        help=HELP["phi"])
+        half = st.slider("Mean-reversion half-life (years)", 0.0, 10.0, 2.0, step=0.5, key="half_life",
+                         help=HELP["half_life"])
         longrun = st.selectbox("Long-run loss average", ["full", "recent"], key="longrun",
-                               format_func=lambda v: "1985–2025" if v == "full" else "2000–2025")
+                               format_func=lambda v: "1985–2025" if v == "full" else "2000–2025", help=HELP["longrun"])
         sims = st.select_slider("Simulations", [10_000, 25_000, 50_000, 100_000, 200_000, 500_000],
-                                value=50_000, format_func=lambda v: f"{v:,}", key="n_sims")
-        enabled = st.checkbox("Require p5 IRR to meet the floor", value=False, key="tail_enabled")
+                                value=50_000, format_func=lambda v: f"{v:,}", key="n_sims", help=HELP["n_sims"])
+        enabled = st.checkbox("Require p5 IRR to meet the floor", value=False, key="tail_enabled",
+                              help=HELP["tail_enabled"])
         floor = st.number_input("p5 IRR floor (%)", -99.0, 100.0, 0.0, step=1.0, key="irr_floor",
-            help="The tail-floor coupon is always shown; it affects the verdict only when enabled.")
+                                help=HELP["irr_floor"])
     if attach >= detach:
         st.error("Detachment must be above attachment.")
         return None
@@ -146,7 +260,7 @@ def render_inputs():
 def render_charts(res):
     deal = res.deal
     view = st.radio("Result view", ["Distributions", "Cash flows", "Sensitivities", "Copulas & crises"],
-                     horizontal=True, key="result_view", label_visibility="collapsed")
+                     horizontal=True, key="result_view", label_visibility="collapsed", help=HELP["result_view"])
     if view == "Distributions":
         C.show(C.histogram_with_markers(res.paths["tranche_loss"], title="Tranche loss distribution",
             subtitle="% of original tranche · frequency in % of paths", height=350,
@@ -204,7 +318,8 @@ def render_charts(res):
                  "Wipeout probability": (copulas.prob_wipeout * 100).tolist()},
                 colors={"Fair coupon": "amber", "Wipeout probability": "red"}, title="Gaussian vs Student",
                 subtitle="Annual coupon and full-term wipeout probability · %", height=300, source="Same deal and simulation count"))
-            lead = st.checkbox("Replay from one year before the crisis peak", key="replay_lead")
+            lead = st.checkbox("Replay from one year before the crisis peak", key="replay_lead",
+                               help=HELP["replay_lead"])
             C.show(C.crisis_replay(res.tranche_by_year, analysis["replays"], lead=lead))
             st.caption("Historical segment losses / long-run average × pool long-run loss. Top 100 uses national history; "
                        "smaller banks use selected regions. Deterministic scenarios, not forecasts or probabilities.")
@@ -213,6 +328,8 @@ def render_charts(res):
 def render_results(res, elapsed):
     deal = res.deal
     UI.section("Pricing result", f"{deal.name} · {deal.maturity} years · {res.params['n_sims']:,} paths")
+    with st.expander("How to read this pricing", expanded=False):
+        st.markdown(HOW_TO_READ)
     tone = "" if res.go is None else "go" if res.go else "alert"
     margin = "No coupon proposed" if res.margin_bp is None else f"{res.margin_bp:+,.0f} bp vs fair coupon"
     C.kpi_tiles([C.Tile("Fair coupon", pct(res.fair_coupon), "%", "xl", f"Monte Carlo SE {res.fair_coupon_se * 10000:.1f} bp", "accent"),
@@ -237,7 +354,7 @@ def render_results(res, elapsed):
                "VaR = loss quantile; ES = mean loss in that tail.")
     render_charts(res)
     UI.section("Save this deal", "Session comparison & downloads")
-    if st.button("Add to comparison", key="add_comparison"):
+    if st.button("Add to comparison", key="add_comparison", help=HELP["add_comparison"]):
         saved = st.session_state.setdefault("compared_deals", [])
         row = pricing.comparison_row(deal, res)
         if row not in saved:
@@ -246,7 +363,8 @@ def render_results(res, elapsed):
     files = pricing.export_files(deal, res)
     for col, (filename, body) in zip(st.columns(len(files)), files.items()):
         col.download_button("Download " + filename.replace("_", " "), body, file_name=filename,
-            mime="text/csv" if filename.endswith("csv") else "text/plain", key=f"export_{filename}")
+            mime="text/csv" if filename.endswith("csv") else "text/plain", key=f"export_{filename}",
+            help=HELP["export"][filename])
 
 
 def render():
@@ -263,7 +381,8 @@ def render():
         with st.container(height=670, border=False):
             deal = render_inputs()
         st.session_state["pricer_inputs"] = {k: st.session_state[k] for k in INPUT_KEYS if k in st.session_state}
-        if st.button("Price deal", type="primary", width="stretch", disabled=deal is None, key="price_deal"):
+        if st.button("Price deal", type="primary", width="stretch", disabled=deal is None, key="price_deal",
+                     help=HELP["price_deal"]):
             with st.spinner("Pricing the deal…"):
                 t0 = time.perf_counter()
                 try:
@@ -294,6 +413,6 @@ def render():
             frame = pd.DataFrame(saved).T.reset_index(names="Metric")
             frame.columns = ["Metric", *[f"Deal {i + 1}" for i in range(len(saved))]]
             UI.html_table(frame)
-            if st.button("Clear comparison", key="clear_comparison"):
+            if st.button("Clear comparison", key="clear_comparison", help=HELP["clear_comparison"]):
                 st.session_state["compared_deals"] = []
                 st.rerun()

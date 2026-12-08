@@ -1,0 +1,332 @@
+{
+ "built_at": "2026-12-08T19:30:38",
+ "fdic": {
+  "updated_at": "2026-12-08T18:24:50+00:00",
+  "latest_quarter": "2026Q3"
+ },
+ "fred": {
+  "updated_at": "2026-12-08T18:21:06+00:00",
+  "n_series": 128
+ },
+ "market": {
+  "updated_at": "2026-12-08T18:25:04+00:00"
+ },
+ "panel": {
+  "last_quarter": "2026-09-30",
+  "decision_date": "2026-11-29"
+ },
+ "model": {
+  "name": "lgbm_total",
+  "family": "LightGBM",
+  "trained_at": "2026-12-08T19:26:54",
+  "train_limit": "2025-09-30",
+  "n_trees": 176,
+  "n_train": 1438774,
+  "lightgbm": "4.7.0"
+ },
+ "hybrid": {
+  "rule": "5e : hybride ou lgbm brut choisi par cible et par groupe sur la validation interne la plus recente (12 derniers trimestres de la fenetre, meme trou), erreur en dollars",
+  "apply": {
+   "total": [
+    "hors_top100"
+   ],
+   "re": [],
+   "ci": [
+    "top100"
+   ],
+   "con": [
+    "top100"
+   ],
+   "other": [
+    "top100",
+    "hors_top100"
+   ]
+  },
+  "validation": [
+   "2022-12-31",
+   "2025-09-30"
+  ]
+ },
+ "versions": {
+  "streamlit": "1.67.0",
+  "plotly": "7.1.0"
+ },
+ "build_seconds": 39.5,
+ "source_fingerprint": [
+  [
+   "config/features.yaml",
+   1794664583616665700,
+   12876
+  ],
+  [
+   "config/fred_series.yaml",
+   1794527556374312700,
+   2891
+  ],
+  [
+   "config/pricer.yaml",
+   1796748289198715900,
+   14275
+  ],
+  [
+   "data/processed/agg_forecasts.parquet",
+   1794665752511020100,
+   42787
+  ],
+  [
+   "data/processed/agg_forecasts_avec_usrec.parquet",
+   1794664345237800100,
+   27845
+  ],
+  [
+   "data/processed/ar_panel_forecasts.parquet",
+   1794680791652614900,
+   21835
+  ],
+  [
+   "data/processed/ar_panel_forecasts_5d.parquet",
+   1794686454922195900,
+   36192
+  ],
+  [
+   "data/processed/bank_exits.parquet",
+   1796754309584436700,
+   694332
+  ],
+  [
+   "data/processed/bank_folds.parquet",
+   1794676824611878600,
+   41285
+  ],
+  [
+   "data/processed/bank_folds_5c.parquet",
+   1794681531798752200,
+   15452
+  ],
+  [
+   "data/processed/bank_folds_5d_ci.parquet",
+   1794686407398965900,
+   12027
+  ],
+  [
+   "data/processed/bank_folds_5d_con.parquet",
+   1794686644222257300,
+   11979
+  ],
+  [
+   "data/processed/bank_folds_5d_other.parquet",
+   1794686352676234500,
+   11313
+  ],
+  [
+   "data/processed/bank_folds_5d_re.parquet",
+   1794686328997367400,
+   11770
+  ],
+  [
+   "data/processed/bank_forecasts.parquet",
+   1794680562895598000,
+   87468050
+  ],
+  [
+   "data/processed/bank_forecasts_5c.parquet",
+   1794681531788870700,
+   25411540
+  ],
+  [
+   "data/processed/bank_forecasts_5d_ci.parquet",
+   1796749830414753900,
+   59931646
+  ],
+  [
+   "data/processed/bank_forecasts_5d_con.parquet",
+   1796749843398036100,
+   51187201
+  ],
+  [
+   "data/processed/bank_forecasts_5d_other.parquet",
+   1796749854349398100,
+   32456116
+  ],
+  [
+   "data/processed/bank_forecasts_5d_re.parquet",
+   1796749811654857000,
+   64941441
+  ],
+  [
+   "data/processed/bank_forecasts_5d_total.parquet",
+   1796749794976423000,
+   75351577
+  ],
+  [
+   "data/processed/features.parquet",
+   1796754339468854100,
+   348169089
+  ],
+  [
+   "data/processed/nco_quarterly.parquet",
+   1796754317044879300,
+   40766125
+  ],
+  [
+   "data/processed/panel.parquet",
+   1796754357309230600,
+   419275744
+  ],
+  [
+   "data/processed/pricer_annual_rates.parquet",
+   1796754633234702000,
+   179952
+  ],
+  [
+   "data/processed/pricer_longrun.parquet",
+   1796754633243756400,
+   17836
+  ],
+  [
+   "data/processed/pricer_rho.parquet",
+   1796754633253497600,
+   35543
+  ],
+  [
+   "data/processed/pricer_rho_retained.parquet",
+   1796754633258117400,
+   9353
+  ],
+  [
+   "data/processed/selection_5e_ci.parquet",
+   1796749510731061300,
+   13623
+  ],
+  [
+   "data/processed/selection_5e_con.parquet",
+   1796749736100905600,
+   13631
+  ],
+  [
+   "data/processed/selection_5e_other.parquet",
+   1796749706311724700,
+   13653
+  ],
+  [
+   "data/processed/selection_5e_re.parquet",
+   1796749540506865100,
+   13637
+  ],
+  [
+   "data/processed/selection_5e_series_ci.parquet",
+   1796749510975170900,
+   39353
+  ],
+  [
+   "data/processed/selection_5e_series_con.parquet",
+   1796749736127469000,
+   39359
+  ],
+  [
+   "data/processed/selection_5e_series_other.parquet",
+   1796749706339806700,
+   39369
+  ],
+  [
+   "data/processed/selection_5e_series_re.parquet",
+   1796749540558400200,
+   39353
+  ],
+  [
+   "data/processed/selection_5e_series_total.parquet",
+   1796749671145418600,
+   39369
+  ],
+  [
+   "data/processed/selection_5e_total.parquet",
+   1796749671104150900,
+   13651
+  ],
+  [
+   "data/processed/shap_values_5c.parquet",
+   1794680642007107600,
+   17219042
+  ],
+  [
+   "data/processed/targets.parquet",
+   1796754323958701900,
+   74732275
+  ],
+  [
+   "data/processed/targets_min1.parquet",
+   1794681051447650000,
+   75299734
+  ],
+  [
+   "data/raw/fdic/manifest.json",
+   1796754290486585900,
+   4111
+  ],
+  [
+   "data/raw/fred/manifest.json",
+   1796754066431089200,
+   195
+  ],
+  [
+   "data/raw/market/manifest.json",
+   1796754304556680500,
+   422
+  ],
+  [
+   "models/hybrid.json",
+   1796754613407927200,
+   9569
+  ],
+  [
+   "models/lgbm_ci.json",
+   1796754613391711400,
+   2527
+  ],
+  [
+   "models/lgbm_ci.txt",
+   1796754613389705700,
+   419445
+  ],
+  [
+   "models/lgbm_con.json",
+   1796754613399873100,
+   2527
+  ],
+  [
+   "models/lgbm_con.txt",
+   1796754613397736900,
+   348656
+  ],
+  [
+   "models/lgbm_other.json",
+   1796754613405911600,
+   2519
+  ],
+  [
+   "models/lgbm_other.txt",
+   1796754613403898100,
+   435404
+  ],
+  [
+   "models/lgbm_re.json",
+   1796754613383676700,
+   2530
+  ],
+  [
+   "models/lgbm_re.txt",
+   1796754613383676700,
+   319956
+  ],
+  [
+   "models/lgbm_total.json",
+   1796754613376265100,
+   2535
+  ],
+  [
+   "models/lgbm_total.txt",
+   1796754613376265100,
+   630875
+  ]
+ ]
+}

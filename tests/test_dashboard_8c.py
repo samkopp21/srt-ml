@@ -44,7 +44,8 @@ def test_funnel_and_panel_control_reconcile_to_sources():
         expected.index = expected.index.to_timestamp(how='end').normalize()
         assert np.allclose(s.fed, expected.reindex(s.index))
         stats = method.control_stats(s)
-        assert stats['n'] == 166 and stats['corr'] > .99 and stats['mae'] < .03
+        # 166 matched quarters at 8c (1985 Q1-2026 Q2); one more with each quarter added by Update data
+        assert stats['n'] >= 166 and stats['corr'] > .99 and stats['mae'] < .03
 
 
 def _chart(at, key):

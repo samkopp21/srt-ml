@@ -375,10 +375,15 @@ def test_save_forecasts_keeps_other_models(tmp_path):
 
 @pytest.mark.skipif(not E.FORECAST_FILE.exists(), reason="lancer srt_ml.evaluation run --model naive")
 def test_forecast_file_rows(panel):
-    """Chaque modele a exactement une prevision par ligne eligible des annees de test."""
+    """Chaque modele a exactement une prevision par ligne eligible des annees de test (annees closes ;
+    derniere annee a 1 % pres apres une mise a jour des donnees : voir tests/backtest_vintage.py)."""
+    from backtest_vintage import check_last_year, settled
     fc = pd.read_parquet(E.FORECAST_FILE)
-    expected = int(panel["REPDTE"].dt.year.between(E.FIRST_YEAR, E.LAST_YEAR).sum())
+    test = panel[panel["REPDTE"].dt.year.between(E.FIRST_YEAR, E.LAST_YEAR)]
+    expected = int(settled(test["REPDTE"]).sum())
     assert not fc.duplicated(["model", "CERT", "REPDTE"]).any()
-    assert (fc.groupby("model").size() == expected).all()
+    assert fc.groupby("model").size().nunique() == 1                       # memes lignes pour tous les modeles
+    assert (fc[settled(fc["REPDTE"])].groupby("model").size() == expected).all()
+    check_last_year(fc[fc["model"] == fc["model"].iloc[0]], test)
     assert (fc["test_year"] == fc["REPDTE"].dt.year).all()
     assert np.isfinite(fc["forecast"]).all()

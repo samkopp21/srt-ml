@@ -1,17 +1,26 @@
-﻿"""SRT-ML dashboard, entry point (brique 8).
+"""SRT-ML dashboard, entry point (brique 8).
 
 Run from the project folder:
     uv run python -m streamlit run app/main.py
 (`uv run streamlit run app/main.py` also works where Windows Smart App Control does not block streamlit.exe)
 
 This file runs before every page: page config, theme (CSS of the current mode), top navigation,
-fixed header strip and permanent sidebar. Each tab is a file of app/app_pages/ (not "pages/": that name
+fixed header strip and permanent sidebar. Online (no data/raw, see lib/data.py) it reads the light
+copy of the data in deploy/ and the Update data button is disabled. Each tab is a file of app/app_pages/ (not "pages/": that name
 triggers Streamlit's legacy auto-discovery, which conflicts with st.navigation); shared code is in app/lib/.
 """
 
 from __future__ import annotations
 
+import importlib.util
+import sys
+from pathlib import Path
+
 import streamlit as st
+
+# Online (Streamlit Community Cloud) the project package is not installed: import it from src/.
+if importlib.util.find_spec("srt_ml") is None:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 st.set_page_config(page_title="SRT·ML · Credit Risk Desk", page_icon=":material/stacked_bar_chart:",
                    layout="wide", initial_sidebar_state="expanded")
@@ -31,9 +40,6 @@ PAGES = [
             help="Price a first-loss SRT tranche on a bank's loan pool: fair coupon, tail risk, GO / NO-GO."),
     st.Page("app_pages/6_Data_and_method.py", title="Data and method", icon=":material/menu_book:",
             url_path="data_method", help="Sources, cleaning funnel, panel vs Fed check, model limits."),
-    st.Page("app_pages/0_Style_preview.py", title="Style preview", icon=":material/palette:",
-            url_path="style_preview",
-            help="Temporary page (removed in 8d): four real charts in the final style, dark and light."),
 ]
 
 page = st.navigation(PAGES, position="top")

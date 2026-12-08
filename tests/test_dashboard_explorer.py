@@ -42,7 +42,11 @@ def test_history_rates_and_dates_reconcile(jpmorgan):
     assert h["REPDTE"].min() == pd.Timestamp("1985-03-31")
     assert h["REPDTE"].max() == q
     assert h["REPDTE"].is_unique
-    assert np.allclose(h["bank_rate"], 400 * h["nco_total"] / h["loans_total"], equal_nan=True)
+    # 8d : historique lu dans le fichier prepare (taux en float32) ; on le recalcule depuis la source
+    src = pd.read_parquet(ROOT / "data/processed/nco_quarterly.parquet", columns=["CERT", "REPDTE", "nco_total",
+                          "loans_total"], filters=[("CERT", "==", 628)]).set_index("REPDTE").reindex(h["REPDTE"])
+    expected = 400 * src["nco_total"] / src["loans_total"].where(src["loans_total"].gt(0))
+    assert np.allclose(h["bank_rate"].to_numpy(), expected.to_numpy(), rtol=1e-6, atol=1e-6, equal_nan=True)
     n = pd.read_parquet(ROOT / "data/processed/nco_quarterly.parquet",
                         columns=["CERT", "REPDTE", "nco_total", "loans_total"], filters=[("REPDTE", "==", q)])
     groups = families.bank_groups()

@@ -114,7 +114,11 @@ def test_ar_panel_judged_on_same_realized_as_bank_models():
     assert set(ar["model"]) == set(R.AR_MODELS) and not ar.duplicated(["model", "group", "REPDTE"]).any()
     bank = E.dollar_series(E.load_forecasts(["naive"])).set_index(["group", "REPDTE"])["realized"]
     a = ar[ar["model"] == "ar_panel"].set_index(["group", "REPDTE"])["realized"]
-    assert len(a) == 3 * 104 and np.allclose(a.to_numpy(), bank.reindex(a.index).to_numpy())
+    assert len(a) == 3 * 104
+    # exact on the settled test years; the last one moves with each data update (tests/backtest_vintage.py)
+    from backtest_vintage import settled
+    a = a[settled(a.index.get_level_values("REPDTE"))]
+    assert np.allclose(a.to_numpy(), bank.reindex(a.index).to_numpy())
 
 
 # ---------------------------------------------------------------- 2. ens
@@ -264,10 +268,13 @@ def test_custom_periods_in_metrics():
 def test_variant_forecast_file(panel):
     fc = pd.read_parquet(R.FC_5C_FILE)
     assert not fc.duplicated(["model", "CERT", "REPDTE"]).any() and np.isfinite(fc["forecast"]).all()
-    expected = int(panel["REPDTE"].dt.year.isin(R.PERIOD_YEARS).sum())
+    from backtest_vintage import check_last_year, settled                  # see tests/backtest_vintage.py
+    test = panel[panel["REPDTE"].dt.year.isin(R.PERIOD_YEARS)]
+    expected = int(settled(test["REPDTE"]).sum())
     for name in R.PERIOD_VARIANTS:
         if name in set(fc["model"]):
-            assert (fc["model"] == name).sum() == expected
+            assert ((fc["model"] == name) & settled(fc["REPDTE"])).sum() == expected
+            check_last_year(fc[fc["model"] == name], test)
     if R.MIN1_NAME in set(fc["model"]):                                      # variante : plus de lignes de test
         assert (fc["model"] == R.MIN1_NAME).sum() > int(panel["REPDTE"].dt.year.between(2000, 2025).sum())
 

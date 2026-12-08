@@ -1,9 +1,11 @@
-"""Data access of the dashboard (brique 8a): reads ONLY the small files of data/dashboard/.
+"""Data access of the dashboard (brique 8a, online mode 8d): reads ONLY small prepared files.
 
-They are built by scripts/build_dashboard_data.py (a few seconds). Every read is cached with
-st.cache_data and keyed on the file's modification time, so a rebuild (Update data button) is
-picked up without restarting the app. Models (pricer, bank forecasts on demand) are loaded once
-per process with st.cache_resource.
+Local run: data/dashboard/, built by scripts/build_dashboard_data.py (about a minute). Online run
+(Streamlit Community Cloud, no data/raw nor data/processed): deploy/data/dashboard/, a versioned copy
+made by scripts/build_deploy.py. The pricer's calibration tables are then read from
+deploy/data/processed/ (see use_deploy_pricer_files). Every read is cached with st.cache_data and
+keyed on the file's modification time, so a rebuild (Update data button) is picked up without
+restarting the app. Models (pricer, bank forecasts on demand) are loaded once per process.
 """
 
 from __future__ import annotations
@@ -16,11 +18,15 @@ import pandas as pd
 import streamlit as st
 
 ROOT = Path(__file__).resolve().parents[2]
-DASH = ROOT / "data" / "dashboard"
+DEPLOY = ROOT / "deploy"
+ONLINE_ENV = "SRT_DASHBOARD_ONLINE"
+# Pricer calibration tables (brick 6a) needed online, copied to deploy/data/processed/.
+PRICER_FILES = {"ANNUAL_FILE": "pricer_annual_rates.parquet", "LONGRUN_FILE": "pricer_longrun.parquet",
+                "RHO_FILE": "pricer_rho.parquet", "RETAINED_FILE": "pricer_rho_retained.parquet",
+                "FACTOR_FILE": "pricer_factor.json"}
 REQUIRED = ["meta.json", "losses_history.parquet", "group_forecast.parquet", "banks_latest.parquet",
             "bank_index.parquet", "state_forecast.parquet", "macro.parquet", "model_metrics.parquet",
-            "model_dollar_series.parquet", "feature_catalog.parquet", "example_deal.json",
-            "example_deal_paths.parquet"]
+            "model_dollar_series.parquet", "feature_catalog.parquet"]
 BUILD_COMMAND = "uv run python scripts/build_dashboard_data.py"
 AGGREGATE_FORECAST_HELP = (
     "The aggregate forecast is the gross-loan-weighted mean of retained bank forecasts for the "
@@ -31,16 +37,30 @@ AGGREGATE_FORECAST_HELP = (
 )
 
 
-def missing_files() -> list[str]:
-    return [f for f in REQUIRED if not (DASH / f).exists()]
-
-
 def is_online() -> bool:
     """True when the app runs without the raw data (online deployment with light data) or when
-    SRT_DASHBOARD_ONLINE=1: the Update data button is then disabled."""
-    if os.environ.get("SRT_DASHBOARD_ONLINE") == "1":
+    SRT_DASHBOARD_ONLINE=1 (to preview the online version locally): the Update data button is then
+    disabled and every read goes to deploy/."""
+    if os.environ.get(ONLINE_ENV) == "1":
         return True
     return not (ROOT / "data" / "raw" / "fdic" / "manifest.json").exists()
+
+
+ONLINE = is_online()
+DASH = DEPLOY / "data" / "dashboard" if ONLINE else ROOT / "data" / "dashboard"
+
+
+def use_deploy_pricer_files(pricer_params) -> None:
+    """Online only: point the pricer's calibration paths (srt_ml.pricer_params constants, read at
+    call time) to deploy/data/processed/. The brick 6 module itself is unchanged."""
+    if not ONLINE:
+        return
+    for attr, name in PRICER_FILES.items():
+        setattr(pricer_params, attr, DEPLOY / "data" / "processed" / name)
+
+
+def missing_files() -> list[str]:
+    return [f for f in REQUIRED if not (DASH / f).exists()]
 
 
 def _mtime(name: str) -> tuple[int, int]:
@@ -61,7 +81,12 @@ def source_fingerprint() -> list[list]:
 def snapshots_stale() -> bool:
     previous = meta().get("source_fingerprint")
     # A hosted deployment intentionally has no local source panel.
-    return bool(previous and not is_online() and previous != source_fingerprint())
+    return bool(previous and not ONLINE and previous != source_fingerprint())
+
+
+def has_local_sources() -> bool:
+    """The full local data (panel, raw call reports) exist: historical banks and rebuilds possible."""
+    return not ONLINE and (ROOT / "data" / "processed" / "panel.parquet").exists()
 
 
 @st.cache_data(show_spinner=False, max_entries=64)
@@ -125,10 +150,6 @@ def model_dollar_series() -> pd.DataFrame:
 
 def feature_catalog() -> pd.DataFrame:
     return table("feature_catalog.parquet")
-
-
-def example_deal() -> tuple[dict, pd.DataFrame]:
-    return _json("example_deal.json", _mtime("example_deal.json")), table("example_deal_paths.parquet")
 
 
 @st.cache_resource(show_spinner="Loading production models…")

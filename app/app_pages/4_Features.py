@@ -18,9 +18,13 @@ components.note("These are associations inside the raw LightGBM total-loss model
 
 left, right = st.columns(2)
 with left:
-    scope = st.selectbox("Bank size group", list(F.SCOPES), format_func=F.SCOPES.get, key="features_scope")
+    scope = st.selectbox("Bank size group", list(F.SCOPES), format_func=F.SCOPES.get, key="features_scope",
+                         help="Which banks the explanations are averaged over: all banks, the 100 largest, "
+                              "or the smaller banks.")
 with right:
-    fold = st.selectbox("Historical test fold", list(F.FOLDS), format_func=F.FOLDS.get, key="features_fold")
+    fold = st.selectbox("Historical test fold", list(F.FOLDS), format_func=F.FOLDS.get, key="features_fold",
+                        help="Test year whose saved out-of-sample explanations are shown (2008 crisis, "
+                             "2015 calm year, 2025 recent), or the three together.")
 
 samples = F.select(data.table("feature_samples.parquet"), scope, fold)
 importance = F.select(data.table("feature_importance.parquet"), scope, fold).sort_values("mean_abs_shap", ascending=False)
@@ -38,18 +42,29 @@ else:
     with left:
         components.section("Global importance", "12 largest mean absolute SHAP contributions")
         top = importance.head(12)
-        fig = C.bar_chart([label(f) for f in top.feature], top.mean_abs_shap.tolist(),
-                          title="What drives the model", subtitle=F.SCOPES[scope] + " · " + F.FOLDS[fold],
-                          orientation="h", unit="pp", decimals=3, height=495,
-                          source="Saved 5c LightGBM SHAP; eligible test observations")
-        fig.update_layout(margin=dict(l=225, r=55, b=90), xaxis_title="Mean |SHAP| (percentage points)")
+        if {"mean_up_shap", "mean_down_shap"} <= set(top.columns):
+            fig = C.shap_split_bars([label(f) for f in top.feature], top.mean_up_shap.tolist(),
+                                    top.mean_down_shap.tolist(), title="What drives the model",
+                                    subtitle=F.SCOPES[scope] + " · " + F.FOLDS[fold] + " · amber raises the forecast "
+                                    "loss, steel blue lowers it · pp", height=495,
+                                    source="Saved 5c LightGBM SHAP; eligible test observations")
+            fig.update_layout(margin=dict(l=225, r=55, b=90),
+                              xaxis_title="Mean push down (left) and up (right), percentage points")
+        else:   # dashboard files built before 8d: unsigned importance only
+            fig = C.bar_chart([label(f) for f in top.feature], top.mean_abs_shap.tolist(),
+                              title="What drives the model", subtitle=F.SCOPES[scope] + " · " + F.FOLDS[fold],
+                              orientation="h", unit="pp", decimals=3, height=495,
+                              source="Saved 5c LightGBM SHAP; eligible test observations")
+            fig.update_layout(margin=dict(l=225, r=55, b=90), xaxis_title="Mean |SHAP| (percentage points)")
         fig.layout.annotations[-1].yshift = -65
         C.show(fig, key="features_importance")
     with right:
         components.section("Feature association", "mean contribution within ranked deciles")
         available = [f for f in importance.feature if f in set(effects.feature)]
         if available:
-            feature = st.selectbox("Variable", available, format_func=label, key="features_effect")
+            feature = st.selectbox("Variable", available, format_func=label, key="features_effect",
+                                   help="Input whose effect is drawn: banks are sorted by this input into ten "
+                                        "equal groups, and the chart shows the average SHAP push in each group.")
             profile = effects[effects.feature.eq(feature)].sort_values("decile")
             unit = LABELS[feature][2]
             fig = C.line_chart(profile, "value", [C.Series("contribution", "Mean SHAP", emphasis=True)],
@@ -59,7 +74,8 @@ else:
                                source="Same saved 5c test rows; equal bank-quarter weights")
             fig.update_layout(xaxis=dict(title=f"Mean input value ({unit})", hoverformat=".3f"), margin=dict(b=90))
             fig.layout.annotations[-1].yshift = -65
-            fig.update_traces(mode="lines+markers", customdata=profile[["decile", "n_rows", "minimum", "maximum"]],
+            fig.update_traces(mode="lines+markers", marker=dict(size=8, color=C.shap_hex(profile["contribution"])),
+                              customdata=profile[["decile", "n_rows", "minimum", "maximum"]],
                               hovertemplate="Decile %{customdata[0]:.0f} · %{customdata[1]:,.0f} rows<br>"
                                             "Mean input %{x:,.3f}<br>Input range %{customdata[2]:,.3f}–%{customdata[3]:,.3f}"
                                             "<br>Mean SHAP %{y:+.3f} pp<extra></extra>")
@@ -75,7 +91,9 @@ else:
                     "the input value, using equal bank-quarter weights. Ties can span multiple deciles. "
                     "The horizontal axis shows the actual mean input value, not the decile number. "
                     "Missing values are excluded only from that feature's profile; they remain in importance.")
-        st.markdown("Positive SHAP raises the raw model forecast relative to its baseline; negative SHAP lowers it. "
+        st.markdown("Positive SHAP (amber) raises the raw model forecast relative to its baseline; negative SHAP "
+                    "(steel blue) lowers it. In the importance chart, each bar splits mean |SHAP| into its upward "
+                    "and downward parts; the printed number is their sum. "
                     "Correlated inputs can share credit in unstable ways. Only three historical folds are represented, "
                     "and the top-100 sample is small. Neither a large contribution nor a smooth curve establishes causality.")
 
@@ -83,9 +101,12 @@ components.section("Input catalogue", "52 variables · English dashboard definit
 catalog = data.table("feature_catalog_en.parquet")
 left, right = st.columns([2, 1])
 with left:
-    query = st.text_input("Search variables", placeholder="Name, definition or source", key="features_search")
+    query = st.text_input("Search variables", placeholder="Name, definition or source", key="features_search",
+                          help="Plain-text search in the variable name, code, definition and source.")
 with right:
-    group = st.selectbox("Variable group", ["All groups", *sorted(catalog.group.unique())], key="features_catalog_group")
+    group = st.selectbox("Variable group", ["All groups", *sorted(catalog.group.unique())], key="features_catalog_group",
+                         help="Restrict the catalogue to one family of inputs (bank balance sheet, losses, "
+                              "national or state macro, ...).")
 filtered = F.search_catalog(catalog, query, group)
 st.caption(f"{len(filtered)} of {len(catalog)} inputs. Decision date: call-report quarter-end + 60 days. "
            "Model lag is measured in quarters; it differs from the publication delay. Source data are revised, not a vintage archive.")
@@ -100,4 +121,5 @@ else:
         components.html_table(display[["Variable", "Publication timing", "Available from"]],
                               formats={"Available from": "{:.0f}"}, max_rows=52)
     st.download_button("Download catalogue (CSV)", filtered.to_csv(index=False).encode("utf-8"),
-                       file_name="srt_ml_feature_catalogue.csv", mime="text/csv", key="features_download")
+                       file_name="srt_ml_feature_catalogue.csv", mime="text/csv", key="features_download",
+                       help="The variables currently listed, with definitions, sources and lags, as a CSV file.")

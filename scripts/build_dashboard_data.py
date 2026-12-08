@@ -1,9 +1,9 @@
 """Brique 8a : precalcule les PETITS fichiers lus par le dashboard (data/dashboard/).
 
 Usage :
-    uv run python scripts/build_dashboard_data.py            # tout (~1 a 2 min)
-    uv run python scripts/build_dashboard_data.py --skip-deal  # sans le deal d'exemple du pricer
+    uv run python scripts/build_dashboard_data.py            # tout (~1 min)
     uv run python scripts/build_dashboard_data.py --out DOSSIER  # ecrit ailleurs (utilise par les tests)
+Ensuite, pour la version en ligne : uv run python scripts/build_deploy.py (copie allegee dans deploy/).
 
 Pourquoi : le panel fait 400 Mo et les previsions hors echantillon 90 Mo. Le dashboard ne doit lire
 que des fichiers de quelques centaines de Ko pour que chaque page s'affiche en moins de 2 secondes
@@ -21,7 +21,13 @@ Fichiers ecrits (tous en Parquet sauf meta.json et example_deal.json) :
     model_metrics.parquet      metriques par banque hors echantillon, par periode et par annee
     model_dollar_series.parquet  previsions agregees en dollars par modele, groupe, trimestre (+ AR panel)
     feature_catalog.parquet    les variables du modele (config/features.yaml)
-    example_deal.json / example_deal_paths.parquet   deal d'exemple price (page de style)
+    explorer_peers.parquet     pertes trimestrielles agregees par groupe de taille (Bank explorer)
+    explorer_bank_history.parquet  pertes trimestrielles observees de chaque banque du dernier trimestre
+                               depuis 1985 (CERT, REPDTE, bank_rate en % annualise ; 8d)
+    explorer_features.parquet  les 52 variables du modele pour chaque banque du dernier trimestre
+                               (explication SHAP locale sans le panel ; 8d)
+    performance_*, feature_*, method_*  tableaux des onglets Model performance, Features, Data and method
+(8d : le deal d'exemple de l'ancienne page Style preview n'est plus construit.)
 """
 
 from __future__ import annotations
@@ -31,7 +37,6 @@ import sys
 import time
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 import yaml
 
@@ -44,10 +49,6 @@ MACRO = {"UNRATE": "Unemployment rate", "FEDFUNDS": "Fed funds rate", "GS2": "2-
          "GS10": "10-year Treasury", "USSTHPI": "House price index (FHFA)"}
 FDIC_FIELDS = ["CERT", "ASSET", "LNLSGR", "DEP", "EQ", "NCLNLS", "NTLNLSQ", "NTLNLSQR", "RBC1AAJ", "RBCT1CER",
                "NETINCQ", "BKCLASS"]
-# Deal d'exemple de la page de style = deal 3 de 6b (config/pricer.yaml, examples_6b.texas_small) :
-# tranche effacee dans ~1 % des cas, donc VaR 95 / VaR 99 / ES 99 distinctes et lisibles sur le graphique
-# (avec le deal 2, Valley, elles valent toutes 100 %).
-EXAMPLE_DEAL = "texas_small"
 
 
 def _write(df: pd.DataFrame, name: str) -> None:
@@ -181,30 +182,6 @@ def build_feature_catalog() -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def build_example_deal() -> None:
-    from srt_ml import pricer as PX
-    from srt_ml.config import ROOT as R0
-    cfg = yaml.safe_load((R0 / "config" / "pricer.yaml").read_text(encoding="utf-8"))["examples_6b"][EXAMPLE_DEAL]
-    name = cfg.pop("name")
-    res = PX.price_deal(PX.Deal(**cfg))
-    paths = res.paths
-    keep = [c for c in ("tranche_loss", "pool_loss", "irr") if c in paths]
-    pd.DataFrame({c: np.asarray(paths[c], dtype=float) for c in keep}).to_parquet(
-        OUT / "example_deal_paths.parquet", index=False)
-
-    def clean(d):
-        return {k: (float(v) if isinstance(v, (int, float, np.floating, np.integer)) else str(v))
-                for k, v in dict(d).items()}
-
-    out = {"name": name, "deal": cfg, "fair_coupon": float(res.fair_coupon), "verdict": str(res.verdict),
-           "margin_bp": None if res.margin_bp is None else float(res.margin_bp),
-           "tranche": clean(res.tranche), "pool": clean(res.pool), "irr": clean(res.irr),
-           "warnings": list(res.warning_codes)}
-    (OUT / "example_deal.json").write_text(json.dumps(out, indent=1, default=str), encoding="utf-8")
-    print(f"  example_deal.json / _paths.parquet  ({len(paths['tranche_loss']):,} trajectoires, "
-          f"coupon juste {res.fair_coupon:.2%})")
-
-
 def main(argv: list[str]) -> None:
     global OUT
     if "--out" in argv:                      # dossier de sortie (tests : dossier temporaire)
@@ -226,11 +203,14 @@ def main(argv: list[str]) -> None:
     _write(build_feature_catalog(), "feature_catalog.parquet")
     from lib import data, explorer, feature_views, method, performance
     _write(explorer.build_peer_history(), "explorer_peers.parquet")
+    latest = banks["REPDTE"].max()
+    _write(explorer.build_bank_history(banks["CERT"]), "explorer_bank_history.parquet")
+    _write(explorer.build_latest_features(latest), "explorer_features.parquet")
     for build in (performance.build_snapshots, feature_views.build_snapshots, method.build_snapshots):
         for name, frame in build().items():
             _write(frame, name)
-    if "--skip-deal" not in argv:
-        build_example_deal()
+    for old in ("example_deal.json", "example_deal_paths.parquet"):     # page Style preview retiree en 8d
+        (OUT / old).unlink(missing_ok=True)
     meta["build_seconds"] = round(time.time() - t0, 1)
     meta["source_fingerprint"] = data.source_fingerprint()
     (OUT / "meta.json").write_text(json.dumps(meta, indent=1, default=str), encoding="utf-8")

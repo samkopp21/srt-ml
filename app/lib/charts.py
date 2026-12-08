@@ -6,7 +6,8 @@ short title top-left + subtitle with the unit, source in small print under the c
 tooltips, direct labels at the end of lines rather than a legend, discreet crisis bands.
 
 Functions (all return a plotly Figure; display it with show(fig)):
-    line_chart, bar_chart, histogram_with_markers, crisis_replay, heatmap, choropleth_us
+    line_chart, bar_chart, shap_split_bars, histogram_with_markers, crisis_replay, heatmap, choropleth_us
+    shap_colors (amber = raises the forecast loss, steel blue = lowers it, for any SHAP bar)
     kpi_tiles  (HTML tiles of key figures, rendered directly)
 Colours always come from theme.tokens(): amber = highlighted series, grey = reference / benchmark,
 fixed colour per loan family, green only for GO / favourable, red only for alert / wipe-out / crisis.
@@ -255,6 +256,56 @@ def bar_chart(categories: list[str], values: dict[str, list[float]] | list[float
                           yaxis=dict(cat_axis, showgrid=False, autorange="reversed", zeroline=False),
                           hovermode="closest")
     fig.update_layout(barmode="group", showlegend=not single)
+    return _finish(fig, title, subtitle, source, height, m)
+
+
+# --------------------------------------------------------------------------------------------
+# SHAP bars (8d): amber = raises the forecast loss, steel blue = lowers it (fixed meaning)
+# --------------------------------------------------------------------------------------------
+SHAP_UP, SHAP_DOWN = "amber", "blue"
+
+
+def shap_colors(values) -> list[str]:
+    """Colour key per SHAP contribution: amber when it raises the forecast, steel blue when it lowers it."""
+    return [SHAP_UP if v >= 0 else SHAP_DOWN for v in values]
+
+
+def shap_hex(values, m: str | None = None) -> list[str]:
+    """Same as shap_colors, as colour codes of the current mode (for markers)."""
+    t = theme.TOKENS[m or theme.mode()]
+    return [t[k] for k in shap_colors(values)]
+
+
+def shap_split_bars(categories: list[str], up: list[float], down: list[float], title: str | None = None,
+                    subtitle: str | None = None, source: str | None = None, decimals: int = 3,
+                    height: int = 480, m: str | None = None) -> go.Figure:
+    """Horizontal diverging bars of mean SHAP pushes: the upward part (amber, to the right) and the
+    downward part (steel blue, to the left, given as positive magnitudes). Their sum is mean |SHAP|,
+    printed at the end of each bar."""
+    m = m or theme.mode()
+    t = theme.TOKENS[m]
+    up, down = [float(v) for v in up], [float(v) for v in down]
+    fig = go.Figure()
+    for name, vals, sign, key in (("Raises forecast", up, 1, SHAP_UP), ("Lowers forecast", down, -1, SHAP_DOWN)):
+        fig.add_trace(go.Bar(
+            y=categories, x=[sign * v for v in vals], name=name, orientation="h",
+            marker=dict(color=t[key], line_width=0), customdata=[[v, u + d] for v, u, d in zip(vals, up, down)],
+            hovertemplate=(f"%{{y}}<br>{name}: <b>%{{customdata[0]:,.{decimals}f}} pp</b>"
+                           f"<br>Mean |SHAP|: %{{customdata[1]:,.{decimals}f}} pp<extra></extra>")))
+    totals = [u + d for u, d in zip(up, down)]
+    fig.add_trace(go.Scatter(
+        y=categories, x=up, mode="text", text=[f"  {v:,.{decimals}f}" for v in totals], textposition="middle right",
+        textfont=dict(family=theme.FONT_MONO, size=11.5, color=t["text"]), showlegend=False, hoverinfo="skip",
+        cliponaxis=False))
+    span = max([*up, *down, 1e-9])
+    fig.update_layout(
+        barmode="relative", hovermode="closest", showlegend=True,
+        legend=dict(orientation="h", x=0, y=1.02, xanchor="left", yanchor="bottom"),
+        xaxis=dict(showgrid=True, gridcolor=t["grid"], showline=False, ticks="", zeroline=True,
+                   zerolinecolor=t["line"], tickformat=f",.{max(decimals - 1, 0)}f",
+                   range=[-max(down + [0]) * 1.15 - span * 0.05, max(up + [0]) * 1.15 + span * 0.35]),
+        yaxis=dict(showgrid=False, autorange="reversed", ticks="",
+                   tickfont=dict(family=theme.FONT_SANS, size=12.5, color=t["text"])))
     return _finish(fig, title, subtitle, source, height, m)
 
 

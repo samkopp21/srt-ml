@@ -1,12 +1,16 @@
 """Dashboard adapter for the unchanged production forecasts and Monte Carlo engine.
 
-The first bank selection loads production forecasts. Pricing and the more expensive
-scenario analysis have separate caches, invalidated by input data/model/config dates.
+Bank forecasts: banks of the latest call report are read from the prepared table
+banks_latest.parquet (the output of production.bank_table, so values are identical to
+production.predict_bank) without importing or running the models; older banks fall back to
+production.predict_bank and need the local panel. Pricing and the more expensive scenario
+analysis have separate caches, invalidated by input data/model/config dates.
 Rates passed to the engine are fractions; the UI and exports label their units.
 """
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import json
 import sys
@@ -20,6 +24,8 @@ from lib import data
 from srt_ml import pricer as PX
 from srt_ml import pricer_params as PP
 
+data.use_deploy_pricer_files(PP)        # online: calibration tables from deploy/ (no-op locally)
+
 FAMILIES = ("re", "ci", "con", "other")
 FAMILY_LABELS = {"re": "Real estate", "ci": "C&I", "con": "Consumer", "other": "Other"}
 GROUP_LABELS = {"top100": "Top 100", "hors_top100": "Smaller banks"}
@@ -30,6 +36,14 @@ REGION_LABELS = {
     "west_south_central": "West South Central", "mountain": "Mountain", "pacific": "Pacific",
 }
 CRISIS_LABELS = {"snl": "S&L", "gfc": "GFC", "covid": "Covid"}
+# Column names of production.bank_table() kept in banks_latest.parquet (checked against
+# srt_ml.families.SHARE_COLUMNS in the tests; not imported here because srt_ml.families pulls in
+# scikit-learn, about 4 s at the first page load).
+SHARE_COLUMNS = {f: f"share_{f}" for f in FAMILIES}
+
+
+class LocalDataRequired(FileNotFoundError):
+    """The request needs the full local data (panel), absent from the online version."""
 
 
 def fingerprint() -> tuple:
@@ -37,13 +51,14 @@ def fingerprint() -> tuple:
     paths = [data.ROOT / "config" / f for f in ("pricer.yaml", "features.yaml")]
     paths += sorted((data.ROOT / "models").glob("*"))
     paths += [data.ROOT / "data" / "processed" / f for f in (
-        "panel.parquet", "nco_quarterly.parquet", "targets.parquet",
-        "pricer_longrun.parquet", "pricer_rho_retained.parquet", "pricer_rho.parquet",
-        "pricer_factor.json", "pricer_annual_rates.parquet",
-    )]
-    paths += [data.ROOT / "data" / "raw" / "fdic" / "manifest.json"]
-    return tuple((str(p.relative_to(data.ROOT)), p.stat().st_mtime_ns, p.stat().st_size)
-                 for p in paths if p.is_file())
+        "panel.parquet", "nco_quarterly.parquet", "targets.parquet", *data.PRICER_FILES.values())]
+    paths += [data.ROOT / "data" / "raw" / "fdic" / "manifest.json", data.DASH / "banks_latest.parquet"]
+    if data.ONLINE:
+        paths += [data.DEPLOY / "data" / "processed" / f for f in data.PRICER_FILES.values()]
+
+    def name(p):
+        return str(p.relative_to(data.ROOT)) if p.is_relative_to(data.ROOT) else str(p)
+    return tuple((name(p), p.stat().st_mtime_ns, p.stat().st_size) for p in paths if p.is_file())
 
 
 @st.cache_resource(show_spinner=False)
@@ -74,22 +89,93 @@ def _synchronize(stamp: tuple) -> None:
         runtime["stamp"] = stamp
 
 
+_REAL: dict = {}               # the unpatched production.predict_bank (see _engine_banks)
+
+
 @st.cache_data(show_spinner=False, max_entries=128)
 def _bank_prediction(cert: int, stamp: tuple) -> dict:
     from srt_ml import production
-    return production.predict_bank(cert)
+    return _REAL.get("predict_bank", production.predict_bank)(cert)
+
+
+def prediction_from_row(r: pd.Series, latest_quarter: pd.Timestamp) -> dict:
+    """The dictionary of production.predict_bank, rebuilt from one row of production.bank_table()
+    (same columns in banks_latest.parquet). Percentages, None for missing values."""
+    def num(v):
+        return None if pd.isna(v) else float(v)
+
+    def flag(v):
+        return bool(v) if pd.notna(v) else False
+
+    q = pd.Timestamp(r["REPDTE"])
+    return {
+        "cert": int(r["CERT"]), "name": None if pd.isna(r["NAME"]) else str(r["NAME"]),
+        "state": None if pd.isna(r["STALP"]) else str(r["STALP"]),
+        "quarter": str(q.date()), "is_latest_quarter": bool(q == latest_quarter),
+        "group": str(r["group"]), "commercial": bool(r["commercial"]),
+        "loss_total": num(r["loss_total"]), "loss_total_lgbm": num(r["lgbm_total"]),
+        "hybrid_applied": bool(r["hybrid_applied"]),
+        "loss_by_family": {f: num(r[f"loss_{f}"]) for f in FAMILIES},
+        "loss_by_family_lgbm": {f: num(r[f"lgbm_{f}"]) for f in FAMILIES},
+        "family_share": {f: num(r[SHARE_COLUMNS[f]]) for f in FAMILIES},
+        "family_in_domain": {f: flag(r[f"in_{f}"]) for f in FAMILIES},
+        "loss_total_from_families": num(r["loss_total_from_families"]),
+        "risk_rank": None if pd.isna(r["rank_group"]) else int(r["rank_group"]),
+        "n_group": None if pd.isna(r["n_group"]) else int(r["n_group"]),
+        "risk_percentile": num(r["pct_group"]), "top_decile": bool(r["top_decile"]),
+        "risk_percentile_all": num(r["pct_all"]), "top_decile_all": bool(r["top_decile_all"]),
+        "in_domain": flag(r["in_total"]),
+    }
+
+
+@st.cache_data(show_spinner=False, max_entries=256)
+def _snapshot_prediction(cert: int, stamp: tuple) -> dict | None:
+    latest = data.banks_latest()
+    rows = latest[latest["CERT"].eq(cert)]
+    return None if rows.empty else prediction_from_row(rows.iloc[0], latest["REPDTE"].max())
 
 
 def bank_prediction(cert: int) -> dict:
-    """Call predict_bank, retaining its original percentage units and risk ranking."""
+    """Same output as production.predict_bank (percentage units, risk ranking). Latest-report
+    banks come from the prepared table (fast, also online) unless it predates a model or data
+    change; older banks are computed by production.predict_bank from the local panel."""
+    cert = int(cert)
+    if data.ONLINE or not data.snapshots_stale():
+        snap = _snapshot_prediction(cert, data._mtime("banks_latest.parquet"))
+        if snap is not None:
+            return snap
+    if not data.has_local_sources():
+        raise LocalDataRequired(f"CERT {cert} has no report in the latest quarter. Forecasts for former banks "
+                                "and older call reports need the full local data; run the app locally.")
     stamp = fingerprint()
     _synchronize(stamp)
-    return _bank_prediction(int(cert), stamp)
+    return _bank_prediction(cert, stamp)
+
+
+@contextlib.contextmanager
+def _engine_banks(deal: PX.Deal):
+    """price_deal looks the bank up with srt_ml.production.predict_bank. During a dashboard call it
+    uses bank_prediction instead: the same numbers as the page shows, read from the prepared table
+    (no panel needed online, no 5-second bank-table rebuild locally). Restored afterwards; the
+    lock keeps concurrent sessions from interleaving the swap."""
+    if deal.cert is None:          # manual losses: production is never imported
+        yield
+        return
+    from srt_ml import production as PR
+    with _runtime()["lock"]:
+        original = PR.predict_bank
+        _REAL.setdefault("predict_bank", original)
+        PR.predict_bank = bank_prediction
+        try:
+            yield
+        finally:
+            PR.predict_bank = original
 
 
 @st.cache_data(show_spinner=False, max_entries=12)
 def _price(deal: PX.Deal, stamp: tuple) -> PX.PricingResult:
-    return PX.price_deal(deal, sensitivities=False, replays=False)
+    with _engine_banks(deal):
+        return PX.price_deal(deal, sensitivities=False, replays=False)
 
 
 def price(deal: PX.Deal) -> PX.PricingResult:
@@ -111,9 +197,10 @@ def _analysis(deal: PX.Deal, stamp: tuple) -> dict:
         "rho_multiplier": sorted({0.5, 0.75, 1.0, 1.25, 1.5, 2.0, float(deal.rho_multiplier)}),
         "el_multiplier": sorted({0.5, 0.75, 1.0, 1.25, 1.5, 2.0, float(deal.el_multiplier)}),
     }
-    sensitivities = {field: PX.sensitivity(deal, field, values) for field, values in grids.items()}
-    copulas = PX.compare_copulas(deal, dfs=(deal.student_df or PP.load_config()["pricer"]["student_df"],))
-    replays = PX.replay_crises(deal, result)
+    with _engine_banks(deal):
+        sensitivities = {field: PX.sensitivity(deal, field, values) for field, values in grids.items()}
+        copulas = PX.compare_copulas(deal, dfs=(deal.student_df or PP.load_config()["pricer"]["student_df"],))
+        replays = PX.replay_crises(deal, result)
     replays["label"] = replays["scenario"].map(CRISIS_LABELS)
     group = GROUP_LABELS.get(result.bank["group"], result.bank["group"])
     regions = ", ".join(REGION_LABELS.get(k, k) for k in result.params["regions"])

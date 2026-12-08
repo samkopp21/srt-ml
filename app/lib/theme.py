@@ -206,6 +206,14 @@ table.srt-table tr:hover td { background: var(--srt-panel-2); }
 [data-testid="stBaseButton-secondary"]:disabled { color: var(--srt-muted) !important; border-color: var(--srt-line) !important; opacity: 0.7; }
 [data-testid="stBaseButton-primary"] { background: var(--srt-amber) !important; color: var(--srt-on-accent) !important;
   border: 1px solid var(--srt-amber) !important; }
+/* 8d: help "?" icons inherit the dark theme's label colour; use the mode's secondary text, amber on hover.
+   A button with help= is itself wrapped in stTooltipIcon: keep real buttons out of these two rules. */
+[data-testid="stTooltipIcon"], [data-testid="stTooltipIcon"] button:not([data-testid^="stBaseButton"]) {
+  color: var(--srt-muted) !important; }
+[data-testid="stTooltipIcon"] button:not([data-testid^="stBaseButton"]):hover { color: var(--srt-amber) !important; }
+/* 8d: the label is a markdown paragraph that otherwise takes the body text colour (light grey on amber).
+   Never write an HTML tag inside this CSS, even in a comment: Streamlit's sanitizer then drops the whole style. */
+[data-testid="stBaseButton-primary"] *, [data-testid="stBaseButton-secondary"] * { color: inherit !important; }
 /* segmented control / pills: buttons carry data-variant and aria-checked (no test id) */
 [data-testid="stButtonGroup"] button { background: var(--srt-panel) !important; color: var(--srt-text) !important;
   border-color: var(--srt-line) !important; border-radius: 0 !important; }
@@ -220,11 +228,12 @@ table.srt-table tr:hover td { background: var(--srt-panel-2); }
   color: var(--srt-head) !important; -webkit-text-fill-color: var(--srt-head); }
 /* React Aria widgets (newer Streamlit releases), alongside the Base Web selectors above. */
 [data-testid="stSelectbox"] [role="group"], [data-testid="stMultiSelect"] [role="group"],
-[data-testid="stNumberInputContainer"] {
+[data-testid="stNumberInputContainer"], [data-testid="stTextInputRootElement"] {
   background: var(--srt-panel) !important; border-color: var(--srt-line) !important; border-radius: 0 !important; }
 [data-testid="stSelectbox"] [role="group"][data-focus-within],
 [data-testid="stMultiSelect"] [role="group"][data-focus-within],
-[data-testid="stNumberInputContainer"]:focus-within { border-color: var(--srt-amber) !important; }
+[data-testid="stNumberInputContainer"]:focus-within,
+[data-testid="stTextInputRootElement"]:focus-within { border-color: var(--srt-amber) !important; }
 [data-testid="stSelectbox"] [role="group"] button, [data-testid="stMultiSelect"] [role="group"] button,
 [data-testid="stNumberInputStepDown"], [data-testid="stNumberInputStepUp"] {
   background: var(--srt-panel) !important; color: var(--srt-head) !important; border-radius: 0 !important; }
@@ -233,7 +242,8 @@ table.srt-table tr:hover td { background: var(--srt-panel-2); }
 [data-testid="stNumberInputStepDown"]:disabled, [data-testid="stNumberInputStepUp"]:disabled,
 [data-testid="stNumberInputField"]:disabled {
   color: var(--srt-muted) !important; -webkit-text-fill-color: var(--srt-muted); }
-[data-testid="stSelectbox"] input::placeholder, [data-testid="stMultiSelect"] input::placeholder {
+[data-testid="stSelectbox"] input::placeholder, [data-testid="stMultiSelect"] input::placeholder,
+[data-testid="stTextInput"] input::placeholder {
   color: var(--srt-muted) !important; -webkit-text-fill-color: var(--srt-muted); opacity: 1; }
 [data-testid="stCheckbox"] > label > div:first-of-type {
   background: var(--srt-panel) !important; border-color: var(--srt-muted) !important; }

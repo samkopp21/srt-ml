@@ -105,7 +105,7 @@ def _metric_table(metrics: pd.DataFrame, models: list[str], *, bank: bool) -> No
                           "mae": "MAE (pp)", "r2_vs_naive": "R² vs naive"})
     cols = ["Model", "RMSE (pp)", "MAE (pp)", "R² vs naive", "Bank-quarters" if bank else "Quarters"]
     components.html_table(m[cols], {"RMSE (pp)": "{:.3f}", "MAE (pp)": "{:.3f}",
-                                    "R² vs naive": "{:+.2f}"})
+                                    "R² vs naive": "{:+.2f}", cols[-1]: "{:,.0f}"})
 
 
 def render() -> None:
@@ -120,15 +120,19 @@ def render() -> None:
     bank, dollars = data.table(SNAPSHOTS[0]), data.table(SNAPSHOTS[1])
     left, middle, right = st.columns([1, 1.4, 1.3])
     with left:
-        group = st.selectbox("Bank group", list(GROUPS), format_func=GROUPS.get, key="performance_group")
+        group = st.selectbox("Bank group", list(GROUPS), format_func=GROUPS.get, key="performance_group",
+                             help="Banks whose forecasts are evaluated: all banks, the 100 largest or the smaller banks.")
     with middle:
         period = st.selectbox("Forecast-origin period", list(PERIODS), format_func=PERIODS.get,
-                              key="performance_period")
+                              key="performance_period",
+                              help="Dates at which the forecasts were made (not the dates of the losses). Each "
+                                   "test year was forecast by a model trained only on earlier data.")
     with right:
         comparison_key = st.selectbox(
             "Comparison model", ["sidebar", "lgbm", "rf", "lasso", "naive", "ar_panel_lag1", "b4_ar"],
             format_func=lambda m: "Sidebar back-test model" if m == "sidebar" else MODELS[m],
-            key="performance_model")
+            key="performance_model",
+            help="Model drawn in blue next to the retained rule (amber) and the AR panel benchmark (violet).")
     comparison = sidebar.selected_model() if comparison_key == "sidebar" else comparison_key
     selected = select_dollars(dollars, group, period)
     needed = {"retained", comparison, "ar_panel", "naive"}
@@ -237,7 +241,8 @@ def _render_alerts() -> None:
                f"{int(raw.n_failure_banks):,} distinct banks that subsequently failed. The same bank can appear more than once.")
     available = [m for m in ("lgbm", "retained", "rf") if m in a.index and m in set(roc.model)]
     chosen = st.selectbox("Warning score", available, format_func=MODELS.get,
-                          key="performance_warning_model")
+                          key="performance_warning_model",
+                          help="Forecast used to rank banks from most to least risky in the failure test below.")
     # ROC has a numeric x axis. Keep the shared chart template, formatting and series colours.
     chart = roc_frame(roc, chosen)
     lines = [C.Series(chosen, f"{MODELS[chosen]} · AUC {a.loc[chosen, 'auc']:.3f}", emphasis=True),
@@ -247,7 +252,8 @@ def _render_alerts() -> None:
                        subtitle="Failure within the next four quarters · all eligible banks", unit="", decimals=3,
                        end_labels=False, source="Brick 5c failure flags and saved out-of-sample predictions", height=360)
     fig.update_layout(xaxis=dict(title="False-positive rate", tickformat=".0%", range=[0, 1], hoverformat=".1%"),
-                      yaxis=dict(title="True-positive rate", tickformat=".0%", range=[0, 1]))
+                      yaxis=dict(title="True-positive rate", tickformat=".0%", range=[0, 1]),
+                      margin=dict(r=48))                    # 8d: room for the last tick label (100%)
     fig.update_traces(hovertemplate="False-positive rate %{x:.1%}<br>True-positive rate %{y:.1%}<extra>%{fullData.name}</extra>")
     C.show(fig, key="performance_roc")
     components.note("The 84% result uses the raw LightGBM ranking among all eligible banks in each quarter of "

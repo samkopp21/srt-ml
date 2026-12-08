@@ -4,25 +4,25 @@
  "target": "target_other",
  "train_start": null,
  "age_half_life": null,
- "last_panel_quarter": "2026-06-30",
- "decision_date": "2026-08-29",
- "train_limit": "2025-06-30",
- "n_train": 797612,
- "cap_low": -3.9527310153802007,
- "cap_high": 22.750889170581434,
+ "last_panel_quarter": "2026-09-30",
+ "decision_date": "2026-11-29",
+ "train_limit": "2025-09-30",
+ "n_train": 799955,
+ "cap_low": -3.9525367160868816,
+ "cap_high": 22.76792497548296,
  "params": {
   "num_leaves": 31,
   "min_data_in_leaf": 200,
   "learning_rate": 0.05,
   "feature_fraction": 0.8
  },
- "n_trees": 71,
+ "n_trees": 123,
  "use_stalp": false,
  "tuning": {
-  "val_rmse": 5.756320643969696,
-  "val_rmse_base": 5.759068445667973,
-  "val_rmse_stalp": 5.765011874048068,
-  "val_rmse_sans_stalp": 5.756320643969696,
+  "val_rmse": 5.123455354709996,
+  "val_rmse_base": 5.129304527246666,
+  "val_rmse_stalp": 5.146463588264794,
+  "val_rmse_sans_stalp": 5.123455354709996,
   "config_rank": 5,
   "n_trees_at_max": false
  },
@@ -149,7 +149,7 @@
    "WY"
   ]
  },
- "trained_at": "2026-12-08T18:19:50",
+ "trained_at": "2026-12-08T19:28:42",
  "lightgbm": "4.7.0",
- "seconds": 16.0
+ "seconds": 17.3
 }

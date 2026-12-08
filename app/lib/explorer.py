@@ -36,6 +36,29 @@ def build_peer_history() -> pd.DataFrame:
     return out
 
 
+def build_bank_history(certs) -> pd.DataFrame:
+    """Observed quarterly loss rate of every latest-report bank since 1985 (CERT, REPDTE, bank_rate in
+    % annualised, float32). Lets the page and the online version draw a bank's history without the
+    400 MB panel; gaps (no loans or no observed losses) are kept as missing values."""
+    from srt_ml import panel
+    n = pd.read_parquet(panel.NCO_FILE, columns=["CERT", "REPDTE", "nco_total", "loans_total"])
+    n = n[n["CERT"].isin(pd.Series(certs).astype(n["CERT"].dtype))]
+    n["bank_rate"] = (400 * n["nco_total"] / n["loans_total"].where(n["loans_total"].gt(0))).astype("float32")
+    return n[["CERT", "REPDTE", "bank_rate"]].sort_values(["CERT", "REPDTE"]).reset_index(drop=True)
+
+
+def build_latest_features(quarter) -> pd.DataFrame:
+    """Model inputs of every bank of the latest call report (one row per bank, exact panel values):
+    the local SHAP explanation reads its row here instead of the panel."""
+    from srt_ml import panel
+    return pd.read_parquet(panel.OUT_FILE, columns=["CERT", "REPDTE", *panel.feature_columns()],
+                           filters=[("REPDTE", "==", pd.Timestamp(quarter))]).reset_index(drop=True)
+
+
+def _use_snapshot() -> bool:
+    return data.ONLINE or not data.snapshots_stale()
+
+
 def search_banks(index: pd.DataFrame, query: str, current_only: bool) -> pd.DataFrame:
     """Literal FDIC-name search or exact CERT; no regex input."""
     d = index.loc[index["in_latest"]].copy() if current_only else index.copy()
@@ -73,9 +96,15 @@ def bank_profile(cert: int, quarter: str) -> dict:
 
 @st.cache_data(show_spinner=False, max_entries=128)
 def _history(cert: int, stamp: tuple) -> pd.DataFrame:
+    snap = data.DASH / "explorer_bank_history.parquet"
+    if snap.exists() and _use_snapshot():
+        h = pd.read_parquet(snap, filters=[("CERT", "==", int(cert))])
+        if not h.empty:
+            return h.astype({"bank_rate": "float64"})
     path = data.ROOT / "data" / "processed" / "nco_quarterly.parquet"
     if not path.exists():
-        raise FileNotFoundError("The bank-level observed-loss file nco_quarterly.parquet is unavailable.")
+        raise FileNotFoundError("Observed loss history is prepared for latest-report banks only; former banks "
+                                "need the local file nco_quarterly.parquet (run the app locally).")
     n = pd.read_parquet(path, columns=["CERT", "REPDTE", "nco_total", "loans_total"],
                         filters=[("CERT", "==", int(cert))]).sort_values("REPDTE")
     n["bank_rate"] = 400 * n["nco_total"] / n["loans_total"].where(n["loans_total"].gt(0))
@@ -128,11 +157,17 @@ def _local_explanation(cert: int, quarter: str, target: str, stamp: tuple) -> di
     """Exact TreeSHAP from saved trees, for one bank/report/target only."""
     from srt_ml import panel
     model, meta = _explanation_model(target, stamp)
-    path = data.ROOT / "data" / "processed" / "panel.parquet"
-    if not path.exists():
-        raise FileNotFoundError("The feature panel is unavailable; a local SHAP explanation cannot be computed.")
-    rows = pd.read_parquet(path, columns=panel.feature_columns(),
-                           filters=[("CERT", "==", int(cert)), ("REPDTE", "==", pd.Timestamp(quarter))])
+    keys = [("CERT", "==", int(cert)), ("REPDTE", "==", pd.Timestamp(quarter))]
+    snap = data.DASH / "explorer_features.parquet"
+    rows = pd.DataFrame()
+    if snap.exists() and _use_snapshot():
+        rows = pd.read_parquet(snap, columns=panel.feature_columns(), filters=keys)
+    if rows.empty:
+        path = data.ROOT / "data" / "processed" / "panel.parquet"
+        if not path.exists():
+            raise FileNotFoundError("Model inputs are prepared for latest-report banks only; explaining an older "
+                                    "report needs the local feature panel (run the app locally).")
+        rows = pd.read_parquet(path, columns=panel.feature_columns(), filters=keys)
     if len(rows) != 1:
         raise ValueError("A unique feature row for this bank and report date is unavailable.")
     matrix, names, _ = model._matrix(rows, model.use_stalp)
@@ -166,6 +201,21 @@ def explanation_bridge(explanation: dict, prediction: dict, target: str) -> pd.D
                                                     raw, retained - raw, retained]})
 
 
+def hybrid_caption(hybrid: dict | None) -> str:
+    """Production choice of brick 5e (models/hybrid.json, copied to meta.json by the builder)."""
+    applied = (hybrid or {}).get("apply")
+    if not applied:
+        return "Production hybrid choice unavailable in the prepared data."
+    names = {"total": "total", **{f: LABELS[f] for f in FAMILIES}}
+    groups = {"top100": "top 100", "hors_top100": "smaller banks"}
+    parts = []
+    for target, label in names.items():
+        chosen = [groups[g] for g in ("top100", "hors_top100") if g in applied.get(target, [])]
+        parts.append(f"{label}: " + (" and ".join(chosen) if chosen else "none"))
+    return ("Hybrid level adjustment in current production (chosen on the latest validation window, brick 5e) · "
+            + "; ".join(parts) + ". Elsewhere the retained forecast is raw LightGBM.")
+
+
 def _fmt(value, digits=2, suffix=""):
     return "Unavailable" if value is None or pd.isna(value) else f"{value:,.{digits}f}{suffix}"
 
@@ -175,9 +225,13 @@ def _render_explanation(cert: int, p: dict) -> None:
         st.caption("Computed only on request, from the saved production trees and this bank's report. "
                    "SHAP explains raw LightGBM. The hybrid adjustment is a separate step.")
         target = st.selectbox("Forecast to explain", ["total", *FAMILIES], key="explorer_shap_target",
-                              format_func=lambda k: "Total loans" if k == "total" else LABELS[k])
+                              format_func=lambda k: "Total loans" if k == "total" else LABELS[k],
+                              help="Which production model to explain: the total-loan forecast or one of the "
+                                   "four loan-family forecasts.")
         token = (cert, p["quarter"], target, pricing.fingerprint())
-        if st.button("Load local SHAP explanation", key="explorer_explain"):
+        if st.button("Load local SHAP explanation", key="explorer_explain",
+                     help="Computes, for this bank only, how much each input pushed the raw LightGBM forecast "
+                          "up or down from the model's average. Takes a few seconds the first time."):
             st.session_state["explorer_explanation_request"] = token
         if st.session_state.get("explorer_explanation_request") != token:
             return
@@ -193,8 +247,9 @@ def _render_explanation(cert: int, p: dict) -> None:
         plotted = pd.concat([ranked.head(10), pd.DataFrame({"label": ["All remaining features"],
                             "contribution": [ranked.iloc[10:]["contribution"].sum()]})], ignore_index=True)
         fig = C.bar_chart(plotted["label"].tolist(), plotted["contribution"].tolist(),
-                          title="Contributions to raw LightGBM", subtitle="Change from the TreeSHAP base · percentage points",
-                          unit="pp", decimals=3, orientation="h", colors=["blue"] * len(plotted),
+                          title="Contributions to raw LightGBM",
+                          subtitle="Change from the TreeSHAP base · pp · amber raises the forecast loss, steel blue lowers it",
+                          unit="pp", decimals=3, orientation="h", colors=C.shap_colors(plotted["contribution"]),
                           source=f"{explanation['model']} · one report · exact TreeSHAP", height=460)
         fig.update_layout(margin={"l": 210})
         low, high = min(0, plotted.contribution.min()), max(0, plotted.contribution.max())
@@ -206,16 +261,18 @@ def _render_explanation(cert: int, p: dict) -> None:
                    f"training report origins through {data.fmt_date(explanation['train_limit'])}. "
                    "Contributions add to the raw forecast only. They are model associations, not causal effects.")
         def input_label(value):
+            if str(value) in ("True", "False"):
+                return "Yes" if str(value) == "True" else "No"
             try:
                 return f"{float(value):,.4g}"
             except (TypeError, ValueError):
-                return str(value).replace("_", " ")
+                return str(value).replace("_", " ").title() if str(value) != "Missing" else "Missing"
 
         ranked["value"] = ranked["value"].map(input_label)
         ranked["Unit"] = ranked["feature"].map(lambda feature: FEATURE_DETAILS[feature][2])
         components.html_table(ranked.rename(columns={"label": "Feature", "value": "Input value",
                                                      "contribution": "SHAP (pp)"})[
-            ["Feature", "Input value", "Unit", "SHAP (pp)"]], {"SHAP (pp)": "{:+.4f}"}, max_rows=60)
+            ["Feature", "Input value", "Unit", "SHAP (pp)"]], {"Input value": "{}", "SHAP (pp)": "{:+.4f}"}, max_rows=60)
 
 
 def render() -> None:
@@ -224,10 +281,16 @@ def render() -> None:
         return
     left, right = st.columns([3, 1])
     with left:
-        query = st.text_input("Search by bank name or CERT", key="explorer_query", placeholder="e.g. JPMorgan or 628")
+        query = st.text_input("Search by bank name or CERT", key="explorer_query", placeholder="e.g. JPMorgan or 628",
+                              help="Part of the FDIC legal name (case does not matter) or the exact FDIC "
+                                   "certificate number (CERT), e.g. 628 for JPMorgan Chase Bank.")
     with right:
-        current = st.checkbox("Latest-report banks only", value=True, key="explorer_current",
-                              help="Turn off to include former institutions and older call reports.")
+        current = st.checkbox("Latest-report banks only", value=True, key="explorer_current", disabled=data.ONLINE,
+                              help=("Online version: only banks of the latest call report are available. Former "
+                                    "banks need the full local data.") if data.ONLINE else
+                                   "Turn off to include former institutions and older call reports. Their "
+                                   "forecasts are computed on demand from the local panel (slower).")
+        current = current or data.ONLINE
     index = data.bank_index()
     matches = search_banks(index, query, current)
     if matches.empty:
@@ -240,9 +303,15 @@ def render() -> None:
     options = matches.head(200)["CERT"].astype(int).tolist()
     labels = matches.set_index("CERT")["label"].to_dict()
     cert = st.selectbox("FDIC bank", options, index=options.index(628) if 628 in options else 0,
-                        key="explorer_cert", format_func=lambda x: labels[x])
+                        key="explorer_cert", format_func=lambda x: labels[x],
+                        help="Matching banks, latest-report and largest first. The profile, forecast and "
+                             "history below refer to the selected bank.")
     try:
-        p = pricing.bank_prediction(cert)
+        with st.spinner("Loading bank forecast…"):
+            p = pricing.bank_prediction(cert)
+    except pricing.LocalDataRequired as exc:
+        st.warning(str(exc))
+        return
     except (FileNotFoundError, KeyError, ValueError):
         st.error(f"The production forecast for CERT {cert} is unavailable. Check the bank report and saved model files.")
         return
@@ -276,7 +345,7 @@ def render() -> None:
                                           _fmt(profile.get("RBCT1CER") or None, suffix="%"),
                                           _fmt(profile.get("npl_ratio"), suffix="%"),
                                           _fmt(profile.get("DEP", np.nan) / 1e6)]})
-        components.html_table(metrics)
+        components.html_table(metrics, {"Value": "{}"})       # formatted text, right-aligned like numbers
         st.caption("NPL: nonaccrual plus loans 90+ days past due (NCLNLS). Capital fields may be unavailable "
                    "for older reports. Top 100 includes thrifts above the 100th commercial bank's asset threshold.")
     with right:
@@ -297,9 +366,8 @@ def render() -> None:
                                                for f in FAMILIES]})
     components.html_table(forecasts, {"Portfolio share (%)": "{:.1f}", "Raw LightGBM (%)": "{:.2f}",
                                      "Retained forecast (%)": "{:.2f}"})
-    st.caption("Current production: family models use hybrid calibration in both size groups; the total "
-               "uses it only for smaller banks. The separately trained family forecasts need not sum to "
-               "the total. Consumer and other-loan estimates are less reliable at bank level.")
+    st.caption(hybrid_caption(data.meta().get("hybrid")) + " The separately trained family forecasts need not "
+               "sum to the total. Consumer and other-loan estimates are less reliable at bank level.")
     components.section("Observed loan losses", "quarterly annualized rates · no future outcomes or forecasts")
     try:
         history = bank_history(cert, p["group"])
@@ -307,7 +375,8 @@ def render() -> None:
             st.info("No observed bank loan-loss history is available for this CERT.")
         else:
             years = sorted(history["REPDTE"].dt.year.unique().tolist())
-            start = st.selectbox("History starts in", years, index=0, key=f"explorer_history_start_{cert}")
+            start = st.selectbox("History starts in", years, index=0, key=f"explorer_history_start_{cert}",
+                                 help="First year shown on the chart. The bank and its size group use the same dates.")
             plotted = history[history["REPDTE"].dt.year.ge(start)]
             C.show(C.line_chart(plotted, "REPDTE", [C.Series("bank_rate", "Selected bank", emphasis=True),
                                                        C.Series("peer_rate", group, "gray", dash="dash")],

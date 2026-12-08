@@ -1,4 +1,4 @@
-﻿"""Sources, observed cleaning counts, comparable aggregates and model limitations."""
+"""Sources, observed cleaning counts, comparable aggregates and model limitations."""
 import pandas as pd
 import streamlit as st
 
@@ -59,7 +59,9 @@ with right:
 
 components.section("Panel against Federal Reserve", "observed losses · matched commercial-bank scope")
 scope = st.selectbox("Control group", ["toutes", "top100", "hors_top100"],
-                     format_func=theme.GROUP_LABELS.get, key="method_group")
+                     format_func=theme.GROUP_LABELS.get, key="method_group",
+                     help="Size group whose panel losses (rebuilt from FDIC call reports) are compared with the "
+                          "Federal Reserve's published series.")
 control = data.table("method_control.parquet")
 control = control[control.group == scope].sort_values("date")
 if control.empty:

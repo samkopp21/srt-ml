@@ -1,0 +1,126 @@
+{
+ "built_at": "2026-12-08T19:31:17",
+ "dashboard_built_at": "2026-12-08T19:30:38",
+ "fdic_latest_quarter": "2026Q3",
+ "model_trained_at": "2026-12-08T19:26:54",
+ "n_files": 29,
+ "total_mb": 6.88,
+ "files": [
+  {
+   "path": "data/dashboard/bank_index.parquet",
+   "bytes": 1303579
+  },
+  {
+   "path": "data/dashboard/banks_latest.parquet",
+   "bytes": 1091939
+  },
+  {
+   "path": "data/dashboard/explorer_bank_history.parquet",
+   "bytes": 2936634
+  },
+  {
+   "path": "data/dashboard/explorer_features.parquet",
+   "bytes": 1151545
+  },
+  {
+   "path": "data/dashboard/explorer_peers.parquet",
+   "bytes": 15009
+  },
+  {
+   "path": "data/dashboard/feature_catalog.parquet",
+   "bytes": 8161
+  },
+  {
+   "path": "data/dashboard/feature_catalog_en.parquet",
+   "bytes": 11073
+  },
+  {
+   "path": "data/dashboard/feature_effects.parquet",
+   "bytes": 173657
+  },
+  {
+   "path": "data/dashboard/feature_importance.parquet",
+   "bytes": 20355
+  },
+  {
+   "path": "data/dashboard/feature_samples.parquet",
+   "bytes": 4653
+  },
+  {
+   "path": "data/dashboard/group_forecast.parquet",
+   "bytes": 4668
+  },
+  {
+   "path": "data/dashboard/losses_history.parquet",
+   "bytes": 5673
+  },
+  {
+   "path": "data/dashboard/macro.parquet",
+   "bytes": 11310
+  },
+  {
+   "path": "data/dashboard/meta.json",
+   "bytes": 6023
+  },
+  {
+   "path": "data/dashboard/method_control.parquet",
+   "bytes": 10784
+  },
+  {
+   "path": "data/dashboard/method_funnel.parquet",
+   "bytes": 2855
+  },
+  {
+   "path": "data/dashboard/method_sources.parquet",
+   "bytes": 4063
+  },
+  {
+   "path": "data/dashboard/model_dollar_series.parquet",
+   "bytes": 56137
+  },
+  {
+   "path": "data/dashboard/model_metrics.parquet",
+   "bytes": 10792
+  },
+  {
+   "path": "data/dashboard/performance_alerts.parquet",
+   "bytes": 5177
+  },
+  {
+   "path": "data/dashboard/performance_bank_metrics.parquet",
+   "bytes": 7972
+  },
+  {
+   "path": "data/dashboard/performance_dollars.parquet",
+   "bytes": 54837
+  },
+  {
+   "path": "data/dashboard/performance_roc.parquet",
+   "bytes": 63793
+  },
+  {
+   "path": "data/dashboard/state_forecast.parquet",
+   "bytes": 12089
+  },
+  {
+   "path": "data/processed/pricer_annual_rates.parquet",
+   "bytes": 179952
+  },
+  {
+   "path": "data/processed/pricer_longrun.parquet",
+   "bytes": 17836
+  },
+  {
+   "path": "data/processed/pricer_rho.parquet",
+   "bytes": 35543
+  },
+  {
+   "path": "data/processed/pricer_rho_retained.parquet",
+   "bytes": 9353
+  },
+  {
+   "path": "data/processed/pricer_factor.json",
+   "bytes": 538
+  }
+ ]
+}

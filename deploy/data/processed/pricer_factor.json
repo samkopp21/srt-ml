@@ -1,0 +1,20 @@
+{
+ "phi": 0.8286906346983033,
+ "phi_by_family": {
+  "re": 0.8849929287472877,
+  "ci": 0.785665847212518,
+  "con": 0.7528502211428562,
+  "other": 0.7930019642911242
+ },
+ "phi_total_series": 0.8466697956619117,
+ "phi_kendall": 0.9137167787006182,
+ "weights": {
+  "re": 0.47818579114654697,
+  "ci": 0.22117033971203712,
+  "con": 0.1663083512594843,
+  "other": 0.13433551788193165
+ },
+ "scope": "toutes",
+ "n_years": 41,
+ "method": "moyenne ponderee par les encours de l'autocorrelation a un an de Phi^-1(taux de defaut)"
+}

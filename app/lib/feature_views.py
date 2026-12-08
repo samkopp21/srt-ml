@@ -47,17 +47,23 @@ def summarize_shap(joined: pd.DataFrame, features: list[str]) -> dict[str, pd.Da
             samples.append(dict(scope=scope, fold=fold, n_rows=len(selected), n_banks=selected.CERT.nunique(),
                                 start=selected.REPDTE.min(), end=selected.REPDTE.max(),
                                 n_quarters=selected.REPDTE.nunique()))
-            values = selected[[f"shap_{f}" for f in features]].abs().to_numpy(dtype=float)
+            signed = selected[[f"shap_{f}" for f in features]].to_numpy(dtype=float)
             weights = selected.weight_quarter.to_numpy(dtype=float)
-            if scope == "all" and fold == "all":
-                # Exactly robustness.shap_importance: each of the three folds has equal weight.
-                means = [np.average(values[selected.test_year.eq(y)], axis=0,
-                                    weights=weights[selected.test_year.eq(y)]) for y in years]
-                average = np.mean(means, axis=0)
-            else:
-                average = np.average(values, axis=0, weights=weights)
-            for feature, value in zip(features, average):
-                importance.append(dict(scope=scope, fold=fold, feature=feature, mean_abs_shap=value))
+            # |SHAP| = upward part + downward part, so mean |SHAP| = mean up + mean down (same weights).
+            parts = {"mean_abs_shap": np.abs(signed), "mean_up_shap": np.clip(signed, 0, None),
+                     "mean_down_shap": np.clip(-signed, 0, None)}
+            averages = {}
+            for name, values in parts.items():
+                if scope == "all" and fold == "all":
+                    # Exactly robustness.shap_importance: each of the three folds has equal weight.
+                    means = [np.average(values[selected.test_year.eq(y)], axis=0,
+                                        weights=weights[selected.test_year.eq(y)]) for y in years]
+                    averages[name] = np.mean(means, axis=0)
+                else:
+                    averages[name] = np.average(values, axis=0, weights=weights)
+            for i, feature in enumerate(features):
+                importance.append(dict(scope=scope, fold=fold, feature=feature,
+                                       **{name: averages[name][i] for name in parts}))
             for feature in numeric:
                 valid = selected[[feature, f"shap_{feature}"]].replace([np.inf, -np.inf], np.nan).dropna()
                 if len(valid) < 10:

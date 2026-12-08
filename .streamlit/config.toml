@@ -4,7 +4,8 @@
 
 [client]
 toolbarMode = "minimal"          # pas de bouton Deploy ni d'options developpeur
-showErrorDetails = "stacktrace"   # utile en local ; a passer a "none" pour la mise en ligne
+showErrorDetails = "none"         # 8d (mise en ligne) : pas de trace d'erreur a l'ecran ; detail dans le terminal
+                                 # en local, et dans « Manage app > logs » sur Streamlit Community Cloud
 showSidebarNavigation = false    # navigation geree par st.navigation (onglets en haut)
 
 [browser]

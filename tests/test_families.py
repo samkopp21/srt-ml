@@ -206,14 +206,18 @@ def test_family_frame_weights_rebuild_the_family_target():
 @needs_families
 def test_family_forecast_files(panel):
     """Un fichier par famille : naif et lgbm sur les memes lignes (toutes les lignes de test ou la
-    cible de la famille existe), realise = cible de la famille, pas de doublon."""
+    cible de la famille existe), realise = cible de la famille, pas de doublon. Exact sur les annees
+    closes ; derniere annee de test a 1 % pres apres une mise a jour des donnees (tests/backtest_vintage.py)."""
+    from backtest_vintage import check_last_year, settled
     for f in FA.FAMILIES:
         fc = pd.read_parquet(FA.fc_file(f))
         assert {"naive", "lgbm", *FA.HYBRIDS} <= set(fc["model"]) and np.isfinite(fc["forecast"]).all()
         assert not fc.duplicated(["model", *FA.KEYS]).any()
         test = panel[panel[FA.target_column(f)].notna() & panel["REPDTE"].dt.year.between(E.FIRST_YEAR, E.LAST_YEAR)]
+        check_last_year(fc[fc["model"] == "naive"], test)
+        test = test[settled(test["REPDTE"])]
         for m in ("naive", "lgbm"):
-            x = fc[fc["model"] == m].set_index(FA.KEYS)["realized"]
+            x = fc[(fc["model"] == m) & settled(fc["REPDTE"])].set_index(FA.KEYS)["realized"]
             assert len(x) == len(test)
             assert np.array_equal(x.reindex(pd.MultiIndex.from_frame(test[FA.KEYS])).to_numpy(),
                                   test[FA.target_column(f)].to_numpy())
