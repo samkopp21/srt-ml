@@ -14,7 +14,7 @@ Lancement : `uv run python -m streamlit run app/main.py` ; Python officiel 3.12.
 
 Fichiers : cinq pages `app/app_pages/`, nouveaux `app/lib/{explorer,performance,feature_views,feature_labels,method}.py`.
 Fondations ajustées : `charts.py`, `data.py`, `theme.py`, `main.py` et `scripts/build_dashboard_data.py`.
-QA : `tests/test_dashboard*.py`, `scripts/benchmark_dashboard_tabs.py`, `scripts/capture_dashboard_tabs.py`.
+QA : `tests/test_dashboard*.py`, `scripts/benchmark_dashboard_tabs.py`, `scripts/capture_dashboard_tabs.py` (script supprime le 10/12, casse par le style dense : remplace par `scripts/capture_dashboard_dense.py` et `scripts/capture_retouches.py`).
 Fond de carte Plotly embarqué dans `app/assets/` : plus de requête CDN pour les contours.
 Données : FDIC/FRED/marché déjà présents, panel/cibles/NCO, prévisions 4/5c/5d, SHAP 5c, modèles et `hybrid.json`.
 Aucun entraînement, téléchargement de données financières, changement métier, modèle ou dépendance.

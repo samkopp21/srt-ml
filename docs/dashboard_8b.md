@@ -36,5 +36,5 @@ Tests : `uv run pytest` = 279/279 ; AppTest couvre banque/manuelle, curseurs, ve
 Mesure Texas Bank, 50 000 : prix 0,129 s, cache 0,004 s, analyses 1,247 s.
 Premier chargement des previsions : 5,325 s ; il precede le bouton de pricing.
 Captures reelles : `figures/8b_pricer_dark.png` et `figures/8b_pricer_light.png`.
-Reproduction : `uv run --with playwright python scripts/capture_dashboard_pricer.py` (serveur actif).
+Reproduction : `uv run --with playwright python scripts/capture_dashboard_pricer.py` (serveur actif) (script supprime le 10/12, casse par le style dense : remplace par `scripts/capture_dashboard_dense.py` et `scripts/capture_retouches.py`).
 Limites : qualite/amortissement saisis, prets egaux, regions moyennes ; aucun nouveau calibrage.

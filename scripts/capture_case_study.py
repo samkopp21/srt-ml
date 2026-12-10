@@ -22,15 +22,44 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from capture_dashboard_8d import EDGE, _check, _idle
-
 ROOT = Path(__file__).resolve().parents[1]
+EDGE = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"
+
+# WCAG contrast ratio of every visible button label against its own background (flags ratios under 2.5)
+BUTTON_CONTRAST = """() => {
+  const lum = c => { const v = c.match(/[\\d.]+/g).slice(0, 3).map(x => x / 255)
+    .map(x => x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+  return [...document.querySelectorAll('[data-testid^=stBaseButton]')].filter(b => b.offsetParent && !b.disabled)
+    .map(b => { const bg = getComputedStyle(b).backgroundColor, fg = getComputedStyle(b.querySelector('p') || b).color;
+      if (bg.endsWith(', 0)')) return null;
+      const [a, c] = [lum(bg), lum(fg)].sort((x, y) => y - x); return {text: b.innerText.trim(), ratio: (a + 0.05) / (c + 0.05)}; })
+    .filter(r => r && r.ratio < 2.5);
+}"""
 STEPS = [  # (button key, file suffix, tab name in the header strip, text that proves the content is there)
     ("case_show_2a", "step2", "Bank explorer", "Hybrid adjustment (separate from SHAP)"),
     ("case_show_3a", "step3", "SRT pricer", "Deal comparison"),
     ("case_show_4a", "step4", "SRT pricer", "Deterministic scenarios, not forecasts"),
     ("case_show_6", "step6", "Model performance", "Future failures in riskiest decile"),
 ]
+
+
+def _idle(page, timeout: int = 90_000) -> None:
+    """Wait until Streamlit has finished running the page script (no running indicator)."""
+    page.wait_for_timeout(800)
+    page.wait_for_function("!document.querySelector('[data-testid=\"stStatusWidget\"]')", timeout=timeout)
+    page.wait_for_timeout(500)
+
+
+def _check(page) -> list:
+    """Streamlit error, missing theme CSS or unreadable button label: stop; returns the horizontal overflows."""
+    assert not page.locator('[data-testid="stException"]').count(), page.locator("body").inner_text()[:2000]
+    assert page.evaluate("[...document.querySelectorAll('style')].some(s => s.textContent.includes('--srt-bg'))"), \
+        "theme CSS missing (dropped by the HTML sanitizer?)"
+    low = page.evaluate(BUTTON_CONTRAST)
+    assert not low, f"button label colour too close to its background: {low}"
+    return page.locator(".srt-table, .js-plotly-plot").evaluate_all(
+        "els => els.map(e => {const r = e.getBoundingClientRect(); return {kind: e.className, left: r.left, "
+        "right: r.right};}).filter(r => r.left < 0 || r.right > window.innerWidth + 2)")
 
 
 def _home(page, port: int, mode: str) -> None:

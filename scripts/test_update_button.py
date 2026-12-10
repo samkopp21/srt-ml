@@ -3,8 +3,9 @@
 Lancer d'abord le serveur local, puis :
     uv run python -m streamlit run app/main.py --server.headless true --server.port 8519
     uv run --with playwright python scripts/test_update_button.py --port 8519
-Le script ouvre l'appli (Edge, contexte jetable), clique « Update data » puis « Run update », attend la fin
-(jusqu'a 60 min) et recopie les temps affiches pour chaque etape. ATTENTION : c'est une vraie mise a jour
+Le script ouvre l'appli (Edge, contexte jetable ; attend le bandeau de l'onglet d'accueil, style dense),
+clique « Update data » puis « Run update », attend la fin (jusqu'a 60 min) et recopie les temps affiches
+pour chaque etape. ATTENTION : c'est une vraie mise a jour
 (telechargements, reconstruction du panel, reentrainement des modeles de production).
 Capture : docs/figures/8d_update_button.png ; temps : outputs/dashboard_8d_update.json (non versionne).
 """
@@ -31,8 +32,10 @@ def main() -> None:
         browser = p.chromium.launch(executable_path=EDGE, headless=True)
         page = browser.new_page(viewport={"width": 1500, "height": 1600})
         page.goto(f"http://localhost:{args.port}/", wait_until="domcontentloaded")
-        page.get_by_role("heading", name="SRT pricer", exact=True).wait_for(timeout=120_000)
-        page.wait_for_timeout(5000)
+        # dashboard dense: no page title any more, the tab name is in the header strip (landing tab = Case study)
+        page.locator(".srt-crumb").first.wait_for(timeout=120_000)
+        page.wait_for_function("!document.querySelector('[data-testid=\"stStatusWidget\"]')", timeout=180_000)
+        page.wait_for_timeout(2000)
         page.get_by_role("button", name="Update data").click()
         dialog = page.get_by_role("dialog")
         dialog.get_by_role("button", name="Run update").click()
@@ -44,7 +47,7 @@ def main() -> None:
         page.screenshot(path=str(ROOT / "docs" / "figures" / "8d_update_button.png"), full_page=True)
         browser.close()
     ok = "Update complete" in text
-    steps = re.findall(r"^(.*)…\s*\n\s*done in (\d+) s", text, flags=re.M)
+    steps = re.findall(r"^(.*)…\s*\n\s*done in (\d+) s", text, flags=re.MULTILINE)
     result = {"ok": ok, "total_seconds": round(total), "steps": [{"step": s, "seconds": int(n)} for s, n in steps],
               "dialog_text": text[-4000:]}
     out = ROOT / "outputs" / "dashboard_8d_update.json"
