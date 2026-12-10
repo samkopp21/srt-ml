@@ -4,12 +4,14 @@ On recopie dans un dossier temporaire SEULEMENT ce que GitHub recevra pour l'app
 models/, deploy/, .streamlit/) : ni data/raw ni data/processed. Puis, dans un processus Python separe ou
 le paquet srt_ml installe en local est retire du chemin d'import (comme en ligne, ou il n'est pas installe),
 chaque page s'execute avec AppTest : pricer (banque FDIC et saisie manuelle), Bank explorer avec son
-explication SHAP, et les autres onglets. Le bouton Update data doit etre desactive.
+explication SHAP, et les autres onglets. Le bouton Update data doit etre desactive en ligne (mode sombre :
+SRT_DASHBOARD_ONLINE=1 simule Streamlit Cloud) mais actif dans une copie locale vierge (mode clair, 10/12).
 """
 
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -89,8 +91,11 @@ def test_deploy_copy_matches_current_models_and_is_light():
 def test_every_page_runs_online_without_local_data(online_root, mode):
     worker = online_root.parent / f"online_worker_{mode}.py"
     worker.write_text(WORKER, encoding="utf-8")
+    env = {k: v for k, v in os.environ.items() if k != "SRT_DASHBOARD_ONLINE"}
+    if mode == "dark":                                           # heberge (Streamlit Cloud)
+        env["SRT_DASHBOARD_ONLINE"] = "1"
     proc = subprocess.run([sys.executable, str(worker), str(online_root), str(ROOT / "src"), mode],
-                          cwd=online_root, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          cwd=online_root, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace",
                           timeout=600, check=False)
     line = next((x for x in proc.stdout.splitlines() if x.startswith("ONLINE_RESULT=")), None)
     assert line, proc.stdout[-3000:] + proc.stderr[-5000:]
@@ -98,7 +103,7 @@ def test_every_page_runs_online_without_local_data(online_root, mode):
     assert out["missing_data"]                                   # ni data/raw ni data/processed
     assert Path(out["srt_ml_file"]).resolve().is_relative_to(online_root.resolve())
     assert out["home_exceptions"] == []
-    assert out["update_disabled"] == [True]
+    assert out["update_disabled"] == [mode == "dark"]           # grise en ligne seulement
     assert out["bank_cert"] == 21074
     assert out["fdic_deal"]["exceptions"] == [] and out["fdic_deal"]["cert"] == 21074
     assert 0 < out["fdic_deal"]["fair_coupon"] < 1 and out["fdic_deal"]["verdict"] == "Fair coupon only"
