@@ -1,5 +1,11 @@
 # SRT-ML: next-year loan losses of US banks, and a first-loss SRT pricer
 
+## Quick start (no key needed)
+
+- **Online app:** <https://TO-BE-COMPLETED.streamlit.app> (link to be completed).
+- **Locally** (with [uv](https://docs.astral.sh/uv/) installed), in the project folder: `uv sync`, then `uv run python -m streamlit run app/main.py`.
+- The FRED API key is only needed to update the data (Update data button); every tab, the pricer included, runs on the shipped copy in `deploy/`.
+
 Individual project, Machine Learning course (emlyon business school, Prof. Coqueret), 2026.
 
 > From macro and bank data, I forecast next-year loan losses of US banks by size, and use the forecast to
@@ -82,13 +88,17 @@ aggregate model (`model_4.md`), validation protocol (`protocol_5.md`), models (`
 
 1. Install [uv](https://docs.astral.sh/uv/) and Python 3.12.
 2. `uv sync --extra dev` creates `.venv` with the locked libraries (`uv.lock`).
-3. Copy `.env.example` to `.env` and paste a free FRED API key
-   (<https://fredaccount.stlouisfed.org/apikeys>). The key never goes into the code or Git.
-4. First download and build (about 30 minutes, the FDIC history is the longest part):
-   `uv run python scripts/update_all.py`
-5. Launch the dashboard: `uv run python -m streamlit run app/main.py`
-   (on Windows with Smart App Control, always go through `python -m streamlit`).
-6. Tests: `uv run pytest` (about 10 minutes; they read the real data).
+3. Launch the dashboard: `uv run python -m streamlit run app/main.py`
+   (on Windows with Smart App Control, always go through `python -m streamlit`). Without local data, the
+   app reads the light copy in `deploy/`: all six tabs and the pricer work, with the banks of the latest
+   call report.
+4. Optional, only to download and rebuild the data: copy `.env.example` to `.env` and paste a free FRED API
+   key (<https://fredaccount.stlouisfed.org/apikeys>; the key never goes into the code or Git), then click
+   **Update data** or run `uv run python scripts/update_all.py` (about 30 to 45 minutes the first time, the
+   FDIC history is the longest part). The back-test results of brick 5 are not re-run by this step
+   (several hours, see `docs/protocol_5.md`): a fresh copy keeps those shipped in `deploy/`.
+5. Tests: `uv run pytest` (about 10 minutes; most tests read the full local data, so they need step 4
+   and the back-tests).
 
 ## Updating the data
 
@@ -108,8 +118,9 @@ The dialog shows the time of each step and stops at the first error with its mes
 
 The app can run on Streamlit Community Cloud without the raw data: `deploy/` holds a light copy (about
 7 MB) of the dashboard files and of the pricer's calibration tables, and `models/` (2 MB) holds the
-production models; both are versioned. When `data/raw/` is absent, the app reads `deploy/`, the Update
-button is disabled, and only banks of the latest call report can be selected. Dependencies:
+production models; both are versioned. When `data/raw/` is absent (online, or a fresh clone), the app reads
+`deploy/` and only banks of the latest call report can be selected. The Update button is disabled online
+only; in a fresh local clone it explains how to get and install a free FRED key. Dependencies:
 `app/requirements.txt` (exported from `uv.lock`, read before the root `uv.lock` because it sits next to the
 entry point) and `packages.txt` (OpenMP runtime for LightGBM). Step-by-step guide (in French):
 `docs/deploiement.md`. To preview the online behaviour locally: set `SRT_DASHBOARD_ONLINE=1`.

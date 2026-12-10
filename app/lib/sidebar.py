@@ -28,12 +28,25 @@ def _kv(rows: list[tuple[str, str]]) -> str:
                    for k, v in rows)
 
 
+LIGHT_COPY_NOTE = (
+    "This copy runs on the light data shipped in `deploy/`. The first update downloads the full history "
+    "(FDIC call reports since 1985 and FRED series, **about 30 to 45 minutes**), then rebuilds everything. "
+    "The back-test results (Model performance and Features tabs) are kept from the shipped copy: "
+    "re-running them takes several hours (see docs/protocol_5.md)."
+)
+
+
 @st.dialog("Update data")
 def _update_dialog() -> None:
+    if not update.fred_key_ok():
+        st.markdown(update.FRED_KEY_HELP)
+        return
     st.markdown("Runs the local pipeline: download the missing FRED / FDIC / market data, rebuild the panel, "
                 "retrain the production models, rebuild the dashboard files and the online copy (deploy/). "
                 "Expect **about 10 minutes** when one FDIC quarter is new (more if several are missing). "
-                "Requires an internet connection and the FRED key in `.env`.")
+                "Requires an internet connection.")
+    if data.ONLINE:
+        st.info(LIGHT_COPY_NOTE)
     for i, (label, _) in enumerate(UPDATE_STEPS, 1):
         st.caption(f"{i}. {label}")
     if st.button("Run update", type="primary", width="stretch",
@@ -82,14 +95,16 @@ def render() -> None:
         st.caption("Drives the back-test views. Bank forecasts and the SRT pricer always use the production "
                    "LightGBM model.")
         st.html("<div class='srt-side-block'><div class='srt-side-title'>Session</div></div>")
-        online = data.ONLINE
-        if st.button("Update data", icon=":material/sync:", width="stretch", disabled=online,
-                     help=ONLINE_UPDATE_HELP if online else
+        hosted = data.HOSTED
+        if st.button("Update data", icon=":material/sync:", width="stretch", disabled=hosted,
+                     help=ONLINE_UPDATE_HELP if hosted else
                      "Download the missing quarters, rebuild the panel, retrain and rebuild the dashboard files "
-                     "(about 10 minutes)."):
+                     "(about 10 minutes). Needs a free FRED API key in `.env`; the dialog explains how."):
             _update_dialog()
-        if online:
+        if hosted:
             st.caption("Online version: a light copy of the data, refreshed by the author. Update data runs only "
                        "in the local version of the app.")
+        elif data.ONLINE:
+            st.caption("Light data copy (no download needed). Update data needs a free FRED API key.")
         st.toggle("Light mode", key=theme.MODE_KEY, help="Light theme for projection. Switches the whole "
                   "interface and every chart.")

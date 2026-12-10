@@ -130,3 +130,44 @@ git push
 
 Streamlit Community Cloud voit le nouveau commit et relance l'appli tout seul (une a deux minutes).
 Apres un `git push`, verifier en ligne la date « FDIC call reports » dans la barre de gauche.
+
+## 9. Le jour du rendu : appli publique
+
+Le prof note 35 projets : il doit ouvrir l'appli sans compte ni invitation.
+
+1. Ouvrir <https://share.streamlit.io>, sur la ligne de l'appli cliquer les trois points **⋮** puis
+   **Settings** (ou, depuis l'appli : **Manage app** en bas a droite, puis **⋮** > **Settings**).
+2. Onglet **Sharing**, rubrique « Who can view this app » : choisir
+   **This app is public and searchable**. **Save**.
+3. Verifier dans une fenetre de navigation privee (sans etre connecte) que le lien s'ouvre et que
+   **Price deal** marche. Recopier ce lien dans le README (section « Quick start », remplacer
+   `https://TO-BE-COMPLETED.streamlit.app`), puis `git add .`, `git commit -m "lien appli"`, `git push`.
+
+## 10. Le jour du rendu : depot GitHub public
+
+1. Refaire d'abord le controle de la section 2 (aucun `.env`, aucune donnee lourde suivie par Git).
+   Rappel : l'historique Git entier devient public, pas seulement la derniere version. La cle FRED n'a
+   jamais ete commitee (`.env` est dans `.gitignore` depuis le premier commit) ; pour le reverifier :
+   `git log --all --oneline -- .env` ne doit rien afficher.
+2. Sur la page du depot : **Settings** (onglet en haut) > tout en bas, **Danger Zone** >
+   **Change repository visibility** > **Change to public** ; confirmer en tapant le nom du depot.
+3. L'appli Streamlit continue de marcher sans rien changer (depot public = plus simple pour elle).
+
+## 11. Le zip du code (sans donnees ni secrets)
+
+`git archive` ne met dans le zip que les fichiers suivis par Git, dans l'etat du dernier commit : jamais
+`.env`, `data/raw/`, `data/processed/`, `data/dashboard/`, `.venv/`. Il garde `models/` et `deploy/`
+(environ 9 Mo), indispensables pour que l'appli tourne sans cle ni telechargement. Faire d'abord le
+commit de tout ce qui doit y etre (`git status` propre), puis :
+
+```powershell
+git archive --format=zip --prefix=srt-ml/ --output "$HOME\Desktop\srt-ml-code.zip" HEAD
+```
+
+- Resultat : `srt-ml-code.zip` sur le Bureau, environ 20 Mo (dont 13 Mo de figures dans `docs/`), un
+  dossier `srt-ml/` a l'interieur.
+- Les fins de ligne des modeles ne sont pas modifiees (fichier `.gitattributes`) : sans lui, Git pour
+  Windows les convertissait et LightGBM ne pouvait plus les lire (erreur « Model format error »).
+- Pour tester le zip comme le prof : le decompresser ailleurs, ouvrir un terminal dans `srt-ml/`, puis
+  `uv sync` et `uv run python -m streamlit run app/main.py` (sans `.env` : tous les onglets marchent,
+  seul **Update data** demande une cle FRED et explique comment l'obtenir).

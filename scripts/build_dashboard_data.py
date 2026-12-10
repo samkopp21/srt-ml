@@ -33,6 +33,7 @@ Fichiers ecrits (tous en Parquet sauf meta.json et example_deal.json) :
 from __future__ import annotations
 
 import json
+import shutil
 import sys
 import time
 from pathlib import Path
@@ -182,6 +183,26 @@ def build_feature_catalog() -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def _backtest(build, names) -> None:
+    """Fichiers tires des back-tests de la brique 5 (bank_forecasts*, ar_panel_forecasts, shap_values_5c).
+    Le bouton Update ne relance pas ces back-tests (plusieurs heures). Dans une copie vierge du depot
+    (sans data/processed), ils n'existent pas : on reprend alors les memes fichiers dans deploy/ (copie
+    versionnee, resultats figes identiques), au lieu d'echouer."""
+    try:
+        frames = build()
+    except FileNotFoundError as exc:
+        src = ROOT / "deploy" / "data" / "dashboard"
+        missing = [n for n in names if not (src / n).exists()]
+        if missing:
+            raise FileNotFoundError(f"{exc} ; et pas de copie dans deploy/ pour {missing}") from exc
+        for n in names:
+            shutil.copy2(src / n, OUT / n)
+        print(f"  back-tests absents ({exc.__class__.__name__}) : {len(names)} fichiers repris de deploy/")
+        return
+    for name, frame in frames.items():
+        _write(frame, name)
+
+
 def main(argv: list[str]) -> None:
     global OUT
     if "--out" in argv:                      # dossier de sortie (tests : dossier temporaire)
@@ -197,18 +218,18 @@ def main(argv: list[str]) -> None:
     _write(state, "state_forecast.parquet")
     _write(group, "group_forecast.parquet")
     _write(build_bank_index(banks), "bank_index.parquet")
-    metrics, dollars = build_model_metrics()
-    _write(metrics, "model_metrics.parquet")
-    _write(dollars, "model_dollar_series.parquet")
+    _backtest(lambda: dict(zip(("model_metrics.parquet", "model_dollar_series.parquet"), build_model_metrics())),
+              ("model_metrics.parquet", "model_dollar_series.parquet"))
     _write(build_feature_catalog(), "feature_catalog.parquet")
     from lib import data, explorer, feature_views, method, performance
     _write(explorer.build_peer_history(), "explorer_peers.parquet")
     latest = banks["REPDTE"].max()
     _write(explorer.build_bank_history(banks["CERT"]), "explorer_bank_history.parquet")
     _write(explorer.build_latest_features(latest), "explorer_features.parquet")
-    for build in (performance.build_snapshots, feature_views.build_snapshots, method.build_snapshots):
-        for name, frame in build().items():
-            _write(frame, name)
+    _backtest(performance.build_snapshots, performance.SNAPSHOTS)
+    _backtest(feature_views.build_snapshots, feature_views.FILES)
+    for name, frame in method.build_snapshots().items():
+        _write(frame, name)
     for old in ("example_deal.json", "example_deal_paths.parquet"):     # page Style preview retiree en 8d
         (OUT / old).unlink(missing_ok=True)
     meta["build_seconds"] = round(time.time() - t0, 1)

@@ -29,6 +29,26 @@ STEPS = [
 ]
 
 
+FRED_KEY_URL = "https://fredaccount.stlouisfed.org/apikeys"
+FRED_KEY_HELP = (
+    "Updating the data needs a **free FRED API key** (St. Louis Fed). Everything else in the app works "
+    "without it.\n\n"
+    f"1. Create a free account and a key at {FRED_KEY_URL} (32 characters, issued at once).\n"
+    "2. In the project folder, copy `.env.example` to a new file named `.env`.\n"
+    "3. In `.env`, replace the placeholder so that the line reads `FRED_API_KEY=<your key>`.\n"
+    "4. Restart the app (`uv run python -m streamlit run app/main.py`) and click **Update data** again.\n\n"
+    "The key stays on your computer: `.env` is excluded from Git."
+)
+
+
+def fred_key_ok() -> bool:
+    """A 32-character FRED_API_KEY in .env or in the environment (same rule as srt_ml.data_fred)."""
+    from dotenv import dotenv_values
+    import os
+    key = os.environ.get("FRED_API_KEY") or dotenv_values(ROOT / ".env").get("FRED_API_KEY") or ""
+    return len(key.strip()) == 32
+
+
 @dataclass
 class StepResult:
     label: str

@@ -1,0 +1,6 @@
+# Fichiers lus par des programmes : jamais de conversion des fins de ligne (Git pour Windows
+# convertit sinon LF -> CRLF au clone, et LightGBM ne sait plus lire models/*.txt).
+models/** -text
+deploy/** -text
+*.parquet binary
+*.png binary

@@ -20,6 +20,9 @@ from lib import update  # noqa: E402
 
 
 def main() -> int:
+    if not update.fred_key_ok():
+        print(update.FRED_KEY_HELP.replace("**", ""))
+        return 1
     t0 = time.time()
     for i, (label, args) in enumerate(update.STEPS, 1):
         print(f"[{i}/{len(update.STEPS)}] {label} ...", flush=True)

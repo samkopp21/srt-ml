@@ -46,8 +46,16 @@ def is_online() -> bool:
     return not (ROOT / "data" / "raw" / "fdic" / "manifest.json").exists()
 
 
+def is_hosted() -> bool:
+    """True on Streamlit Community Cloud (the repository is mounted under /mount/src) or when
+    SRT_DASHBOARD_ONLINE=1. A fresh local copy also runs on the light data (ONLINE) but is not hosted:
+    there the Update data button stays available, and asks for a FRED key."""
+    return os.environ.get(ONLINE_ENV) == "1" or ROOT.as_posix().startswith("/mount/src")
+
+
 ONLINE = is_online()
-DASH = DEPLOY / "data" / "dashboard" if ONLINE else ROOT / "data" / "dashboard"
+HOSTED = is_hosted()
+DASH =DEPLOY / "data" / "dashboard" if ONLINE else ROOT / "data" / "dashboard"
 
 
 def use_deploy_pricer_files(pricer_params) -> None:
