@@ -22,7 +22,7 @@ BRAND_SUB = "Credit Risk Desk"
 # One-line description of each tab: the (?) bubble next to the tab name in the header strip
 # (it replaces the page title and lead sentence of 8a-8e).
 PAGE_HELP = {
-    "Welcome": "Start here: a two-minute video introduction, then a guided case study (about five minutes): "
+    "Welcome": "Start here: a short video introduction (2 min 20), then a guided case study (about five minutes): "
                "two banks offer the same first-loss tranche; every setting is filled in for you.",
     "Overview": "Observed loan losses and next-year production forecasts across US banks.",
     "Bank explorer": "Observed balance sheets, retained one-year forecasts and the drivers of risk.",

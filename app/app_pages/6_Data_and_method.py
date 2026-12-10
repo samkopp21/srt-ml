@@ -18,17 +18,16 @@ meta = data.meta()
 # ---------- row 1: sources | target ----------
 left, right = st.columns([1.35, 1])
 with left:
-    components.section("Sources and coverage", "existing local data · no live market feed")
-    sources = data.table("method_sources.parquet")
-    refresh = [data.fmt_date(meta.get(k, {}).get("updated_at")) for k in ("fdic", "fred", "market")]
+    components.section("Sources and coverage", "existing local data · FDIC and FRED official APIs")
+    sources = method.visible_sources(data.table("method_sources.parquet"))
     tab = sources.rename(columns={"source": "Source", "first": "First observation", "last": "Last observation",
                                   "frequency": "Frequency", "role": "Role"}).copy()
     for col in ("First observation", "Last observation"):
         tab[col] = pd.to_datetime(tab[col]).dt.strftime("%d %b %Y")
-    tab["Downloaded"] = refresh[:len(tab)]
+    tab["Downloaded"] = [data.fmt_date(meta.get(method.SOURCE_DOWNLOAD_KEY.get(name, ""), {}).get("updated_at"))
+                         for name in sources.source]
+    tab["Source"] = tab["Source"].str.replace(" ", " ")            # one line each (narrow column)
     components.html_table(tab)
-    if not sources.source.str.contains("Yahoo").any():
-        st.info("The local market-price file is missing; no market coverage is reported.")
 with right:
     components.section("The target", "four consecutive future quarters")
     components.note("<b>Net charge-offs</b> = loans written off minus recoveries. The four-quarter loss rate is "
@@ -123,8 +122,7 @@ with right:
                    "and latest-report LNLSGR weights. State maps default to the bank median, a different statistic.")
     with st.expander("Technical audit trail"):
         st.write("Sources: FDIC BankFind call reports, institution directory and failures; FRED/Federal Reserve, BLS "
-                 "and FHFA series; cached Yahoo Finance KRE, SPY and HYG prices. Market prices support the deferred "
-                 "signal study and do not feed the bank-loss model.")
+                 "and FHFA series.")
         st.code("docs/control_3f.md\ndocs/model_4.md\ndocs/protocol_5.md\ndocs/model_5c.md\ndocs/model_5d.md\n"
                 "docs/model_5e.md")
         st.caption(f"Production model trained {data.fmt_date(meta.get('model', {}).get('trained_at'))}; "

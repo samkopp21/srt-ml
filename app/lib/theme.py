@@ -310,6 +310,20 @@ a { color: var(--srt-amber); }
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .srt-tile-sub .up { color: var(--srt-red); } .srt-tile-sub .down { color: var(--srt-green); }
 .srt-tile-sub .flat { color: var(--srt-text); }
+/* stacked band (SRT pricer headline, 10/12 evening): label line with its flag at the right end, the value,
+   then the sub-label on a line of its own (read in full instead of cut after the label) */
+.srt-tiles.stacked .srt-tile { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px;
+  grid-template-areas: "label flag" "value value" "sub sub"; align-content: start; padding: 6px 14px 6px 14px; }
+.srt-tiles.stacked .srt-tile-head { display: contents; }
+.srt-tiles.stacked .srt-tile-label { grid-area: label; overflow: hidden; text-overflow: ellipsis; }
+.srt-tiles.stacked .srt-tile-flag { grid-area: flag; }
+.srt-tiles.stacked .srt-tile-value { grid-area: value; margin-top: 2px; }
+.srt-tiles.stacked .srt-tile-sub { grid-area: sub; margin-top: 1px; font-size: 0.74rem; }
+.srt-tile-flag { margin-left: auto; flex: 0 0 auto; white-space: nowrap; font-size: 0.7rem; font-weight: 600;
+  letter-spacing: 0.02em; line-height: 1.3; }
+.srt-tile-flag a, .srt-tile-flag a:visited { color: var(--srt-red) !important; text-decoration: none !important; }
+.srt-tile-flag a:hover { color: var(--srt-head) !important; text-decoration: underline !important; }
+.srt-flag-sign { margin-right: 4px; }
 
 /* ---------- SRT pricer: hide / show the deal setup (10/12) ---------- */
 .st-key-pricer_setup_head { gap: 8px !important; flex-wrap: nowrap !important; }
@@ -332,6 +346,15 @@ a { color: var(--srt-amber); }
 .srt-bar-recap b { color: var(--srt-head); font-weight: 500; }
 .srt-bar-tag { font-family: var(--srt-sans); color: var(--srt-head); font-size: 0.7rem; font-weight: 600; letter-spacing: 0.09em;
   text-transform: uppercase; margin-right: 10px; }
+/* SRT pricer result (10/12 evening): a little air around the tranche-risk band; guardrails under the charts,
+   reached from the Decision tile's flag (anchor link: lands below the fixed navigation bar with some context
+   above, brief red flash on arrival) */
+.st-key-pricer_risk { padding: 8px 0 6px 0; }
+.st-key-pricer_guardrails { padding-top: 4px; }
+.srt-guard-line { scroll-margin-top: calc(3rem + 90px); }
+.srt-guard-line:target { animation: srt-guard-flash 1.6s ease-out 1; }
+@keyframes srt-guard-flash { from { background: color-mix(in srgb, var(--srt-red) 24%%, var(--srt-panel)); }
+  to { background: var(--srt-panel); } }
 
 /* ---------- peer position (Bank explorer, 10/12): grey band p10-p90, median tick, amber dot ---------- */
 table.srt-peer { width: 100%%; border-collapse: collapse; font-size: 0.8rem; table-layout: auto; }

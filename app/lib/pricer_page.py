@@ -424,44 +424,69 @@ def guard_label(code: str) -> str:
     return code.replace("_", " ")
 
 
-def render_guardrails(res) -> None:
-    """Guardrails change a decision: always visible, as one short line; the full sentences in an expander."""
-    warnings = pricing.warning_messages(res)
+GUARD_ANCHOR = "srt-guardrails"       # id of the guardrail line under the charts (target of the Decision flag)
+
+
+def guard_flag(res, warnings: list[str]) -> str:
+    """Small red marker of the Decision tile when guardrails fire ('' otherwise): their number and a link
+    down to them (plain anchor: the browser scrolls, no script). Hover lists them in a few words."""
+    if not warnings:
+        return ""
+    n = len(warnings)
+    word = "guardrail" if n == 1 else "guardrails"
+    labels = ", ".join(guard_label(code) for code in res.warning_codes)
+    tip = html.escape(f"{n} {word} to review before using this price: {labels}. Details under the charts.",
+                      quote=True)
+    return (f"<a href='#{GUARD_ANCHOR}' title='{tip}'><span class='srt-flag-sign'>\u26a0\ufe0e</span>"
+            f"{n} {word} \u2193</a>")
+
+
+def render_guardrails(res, warnings: list[str] | None = None) -> None:
+    """Guardrails change a decision: one short red line under the result charts (the Decision tile's flag
+    points to it), the full sentences in an expander. Nothing at all when none fires."""
+    warnings = pricing.warning_messages(res) if warnings is None else warnings
     if not warnings:
         return
     labels = " · ".join(html.escape(guard_label(code)) for code in res.warning_codes)
-    UI.note(f"<b>Guardrails ({len(warnings)}) · review before using this price</b> · {labels}", "alert")
+    st.html(f"<div id='{GUARD_ANCHOR}' class='srt-note alert srt-guard-line'><b>Guardrails ({len(warnings)}) · "
+            f"review before using this price</b> · {labels}</div>")
     with st.expander(f"Guardrail details ({len(warnings)})"):
         st.html("<div class='srt-guard-list'>" + "<br>".join(map(html.escape, warnings)) + "</div>")
 
 
 def render_results(res, elapsed):
+    """Headline tiles, tranche risk, charts; then guardrails, the priced-deal line and the save row.
+    Layout of 10/12 evening: the guardrails and the deal line moved under the charts (charts higher on screen),
+    a flag in the Decision tile announces the guardrails."""
     deal = res.deal
+    warnings = pricing.warning_messages(res)
     tone = "" if res.go is None else "go" if res.go else "alert"
     margin = "No coupon proposed" if res.margin_bp is None else f"{res.margin_bp:+,.0f} bp vs fair coupon"
-    status = "active criterion" if res.tail_enabled else "information only, criterion off"
+    status = "active criterion" if res.tail_enabled else "info only"
     C.kpi_tiles([C.Tile("Fair coupon", pct(res.fair_coupon), "%", "xl", f"Monte Carlo SE {res.fair_coupon_se * 10000:.1f} bp", "accent"),
         C.Tile("Proposed coupon", pct(deal.coupon), "%" if deal.coupon is not None else "", "l", "Annual · on remaining nominal"),
-        C.Tile("Decision", res.verdict, "", "l", margin, tone),
+        C.Tile("Decision", res.verdict, "", "l", margin, tone, flag=guard_flag(res, warnings)),
         C.Tile("Tail-floor coupon", pct(res.tail_coupon), "%", "m", f"p5 IRR floor {pct(res.irr_floor)}% · {status}"),
         C.Tile("Minimum coupon for GO", pct(res.min_coupon), "%", "m",
-               "max(fair, tail floor)" if res.tail_enabled else "= fair coupon")])
-    UI.info_line([f"<b>{html.escape(deal.name)}</b>", f"{deal.maturity} years", f"{res.params['n_sims']:,} paths",
-                  f"pool ${deal.pool_notional / 1e6:,.0f}m",
-                  f"tranche {100 * deal.attach:g}–{100 * deal.detach:g}% (${res.params['tranche_notional_usd'] / 1e6:,.1f}m)",
-                  f"required yield {pct(res.params['required_yield'])}%",
-                  f"response {elapsed:.2f}s · identical inputs cached"])
-    render_guardrails(res)
-    UI.section("Tranche risk", "full-term loss · % of original tranche · VaR = loss quantile; ES = mean loss in "
-               f"that tail · IRR at the {'proposed' if deal.coupon is not None else 'fair'} coupon "
-               f"({pct(res.coupon_used)}%)")
-    C.kpi_tiles([C.Tile(label, pct(res.tranche[key]), "%", "s") for label, key in
-                 [("Expected loss", "mean"), ("VaR 95", "var95"), ("ES 95", "es95"), ("VaR 99", "var99"),
-                  ("ES 99", "es99")]]
-                + [C.Tile("Wipeout probability", pct(res.tranche["prob_wipeout"]), "%", "l", tone="alert"),
-                   C.Tile("Mean IRR", pct(res.irr["mean"]), "%", "s"), C.Tile("p5 IRR", pct(res.irr["p5"]), "%", "s"),
-                   C.Tile("p1 IRR", pct(res.irr["p1"]), "%", "s")])
+               "max(fair, tail floor)" if res.tail_enabled else "= fair coupon")], stacked=True)
+    with st.container(key="pricer_risk"):
+        UI.section("Tranche risk", "full-term loss · % of original tranche · VaR = loss quantile; ES = mean loss in "
+                   f"that tail · IRR at the {'proposed' if deal.coupon is not None else 'fair'} coupon "
+                   f"({pct(res.coupon_used)}%)")
+        C.kpi_tiles([C.Tile(label, pct(res.tranche[key]), "%", "s") for label, key in
+                     [("Expected loss", "mean"), ("VaR 95", "var95"), ("ES 95", "es95"), ("VaR 99", "var99"),
+                      ("ES 99", "es99")]]
+                    + [C.Tile("Wipeout probability", pct(res.tranche["prob_wipeout"]), "%", "l", tone="alert"),
+                       C.Tile("Mean IRR", pct(res.irr["mean"]), "%", "s"), C.Tile("p5 IRR", pct(res.irr["p5"]), "%", "s"),
+                       C.Tile("p1 IRR", pct(res.irr["p1"]), "%", "s")])
     render_charts(res)
+    with st.container(key="pricer_guardrails"):
+        render_guardrails(res, warnings)
+        UI.info_line([f"<b>{html.escape(deal.name)}</b>", f"{deal.maturity} years", f"{res.params['n_sims']:,} paths",
+                      f"pool ${deal.pool_notional / 1e6:,.0f}m",
+                      f"tranche {100 * deal.attach:g}–{100 * deal.detach:g}% (${res.params['tranche_notional_usd'] / 1e6:,.1f}m)",
+                      f"required yield {pct(res.params['required_yield'])}%",
+                      f"response {elapsed:.2f}s · identical inputs cached"])
     files = pricing.export_files(deal, res)
     cols = st.columns([1.2, 1.1, 1, 1, 1], vertical_alignment="center")
     with cols[0]:

@@ -111,7 +111,8 @@ def test_video_html_has_a_poster_and_no_autoplay():
     assert "<video controls preload='none' playsinline poster='app/static/intro_poster.jpg'" in h
     assert "<source src='app/static/intro.mp4' type='video/mp4'>" in h
     assert "autoplay" not in h and "muted" not in h                          # sound on, starts on click only
-    assert "Start here:" in h and "(sound on)" in h and "2-minute introduction" in h
+    assert "Start here:" in h and "a short introduction to the project" in h
+    assert "(2 min 20, sound on)" in h and "2-minute" not in h          # the video lasts 2 min 20 s
     assert "play()" in h and "getBoundingClientRect().bottom - 56" in h      # click on the image = play
 
 

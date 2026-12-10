@@ -6,7 +6,7 @@ Run from the project folder:
 
 This file runs before every page: page config, theme (CSS of the current mode), top navigation,
 fixed header strip and permanent sidebar. The Welcome tab is the landing tab (default page, served at /):
-a two-minute video introduction (app/static/, server.enableStaticServing in .streamlit/config.toml), then
+a short video introduction of 2 min 20 (app/static/, server.enableStaticServing in .streamlit/config.toml), then
 the guided case study (brick 8e); the tabs it opens show a small "Case study · step N of 6" strip under
 the header. Online (no data/raw, see lib/data.py) it reads the light
 copy of the data in deploy/ and the Update data button is disabled. Each tab is a file of app/app_pages/ (not "pages/": that name
@@ -34,7 +34,7 @@ from lib import case_study, components, data, sidebar, theme  # noqa: E402  (aft
 # their old numbers; url paths are unchanged except the landing tab (welcome).
 PAGES = [
     st.Page("app_pages/0_Welcome.py", title="Welcome", icon=":material/play_circle:", url_path="welcome",
-            default=True, help="Start here: a two-minute video introduction, then a guided case study "
+            default=True, help="Start here: a short video introduction (2 min 20), then a guided case study "
                                "(two banks, one deal) whose buttons open the other tabs."),
     st.Page("app_pages/1_Overview.py", title="Overview", icon=":material/dashboard:", url_path="overview",
             help="Current and next-year loan losses by bank size, history since 1985, map, macro."),

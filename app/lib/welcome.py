@@ -1,4 +1,4 @@
-"""Welcome tab (landing page, 10/12/2026): a two-minute video introduction, then the guided case study.
+"""Welcome tab (landing page, 10/12/2026): a short video introduction (2 min 20), then the guided case study.
 
 Unlike the analysis tabs (dense terminal layout, docs/dashboard_style.md), this page is a readable landing
 page: one centred column of at most 1,100 px, larger text and more vertical space (CSS block "Welcome" of
@@ -32,7 +32,7 @@ URL_PREFIX = "app/static/"                                 # relative URL of tha
 VIDEO = "intro.mp4"                                        # copy of docs/video/intro_srt_ml_v3c_voice.mp4
 POSTER = "intro_poster.jpg"                                # copy of docs/video/intro_poster.jpg
 VIDEO_LENGTH = "2 min 20 s"
-INVITE_PARTS = ("Start here:", "a 2-minute introduction to the project", "(sound on)")
+INVITE_PARTS = ("Start here:", "a short introduction to the project", "(2 min 20, sound on)")
 INVITE = " ".join(INVITE_PARTS)
 CASE_HEADING = "Now it's your turn: two banks, one deal"
 CASE_ANCHOR = "case-study"

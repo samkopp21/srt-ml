@@ -46,14 +46,23 @@ def build_snapshots() -> dict[str, pd.DataFrame]:
     coverage.append({"source": "FRED", "first": pd.to_datetime(fred.date).min(),
                      "last": pd.to_datetime(fred.date).max(), "frequency": "Daily / weekly / monthly / quarterly",
                      "role": "Fed loss benchmarks; labour market, interest rates, prices and state macro"})
-    prices_path = raw / "market" / "prices.parquet"
-    if prices_path.exists():
-        prices = pd.read_parquet(prices_path)
-        dates = pd.to_datetime(prices["date"] if "date" in prices else prices.index)
-        coverage.append({"source": "Yahoo Finance: KRE / SPY / HYG", "first": dates.min(), "last": dates.max(),
-                         "frequency": "Trading days", "role": "Market history for the deferred trading-signal study; not an input to bank loss forecasts"})
+    # 10/12 evening: the market-price axis (trading-signal study) is abandoned; its cached prices are still
+    # downloaded by the data pipeline but are no longer listed on the dashboard (see visible_sources).
     return {"method_funnel.parquet": funnel, "method_control.parquet": pd.concat(parts, ignore_index=True),
             "method_sources.parquet": pd.DataFrame(coverage)}
+
+
+# Sources shown on Data and method. Snapshots built before 10/12 evening (data/dashboard, deploy/) still hold a
+# market-price row: it is dropped at display time, so no rebuild is needed.
+HIDDEN_SOURCE_WORDS = ("Yahoo", "yfinance", "KRE", "SPY", "HYG")
+SOURCE_DOWNLOAD_KEY = {"FDIC call reports": "fdic", "FRED": "fred"}     # meta.json entry of each source's download
+
+
+def visible_sources(sources: pd.DataFrame) -> pd.DataFrame:
+    """Coverage rows shown on the page: the abandoned market-price source is left out."""
+    pattern = r"\b(?:" + "|".join(HIDDEN_SOURCE_WORDS) + r")\b"
+    keep = ~sources["source"].astype(str).str.contains(pattern, case=False, regex=True)
+    return sources[keep].reset_index(drop=True)
 
 
 HYBRID_TARGETS = {"total": "total loss", "re": "real estate", "ci": "C&I", "con": "consumer", "other": "other loans"}

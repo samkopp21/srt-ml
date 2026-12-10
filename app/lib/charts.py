@@ -675,13 +675,15 @@ def choropleth_us(df: pd.DataFrame, state: str, value: str, title: str | None = 
 class Tile:
     """A key figure. size: 'xl' | 'l' | 'm' | 's' (importance). tone: '', 'accent', 'go', 'alert'.
     sub: small line under the value (HTML allowed: wrap a change in <span class='up'> (red: worse)
-    or <span class='down'> (green: better))."""
+    or <span class='down'> (green: better)).
+    flag: small marker at the right end of the label line (HTML, e.g. a link to the pricer's guardrails)."""
     label: str
     value: str
     unit: str = ""
     size: str = "m"
     sub: str = ""
     tone: str = ""
+    flag: str = ""
 
 
 _WIDTH = {"xl": 1.6, "l": 1.25, "m": 1.0, "s": 0.8}
@@ -693,18 +695,22 @@ def _plain(text: str) -> str:
     return html.escape(re.sub(r"<[^>]+>", "", text), quote=True)
 
 
-def kpi_tiles(tiles: list[Tile], render: bool = True) -> str:
+def kpi_tiles(tiles: list[Tile], render: bool = True, stacked: bool = False) -> str:
     """Compact band of tiles (dense layout): label and sub-label on one line, the value under them.
-    Width and font follow importance; numbers in Plex Mono; a cut sub-label shows in full on hover."""
+    Width and font follow importance; numbers in Plex Mono; a cut sub-label shows in full on hover.
+    stacked=True (SRT pricer headline, 10/12): label line, value, then the sub-label on a line of its own,
+    so it is read in full; a tile's flag stays at the right end of the label line."""
     cols = " ".join(f"{_WIDTH.get(x.size, 1.0)}fr" for x in tiles)
     cells = []
     for x in tiles:
         unit = f"<small>{html.escape(x.unit)}</small>" if x.unit else ""
         sub = f"<span class='srt-tile-sub' title='{_plain(x.sub)}'>{x.sub}</span>" if x.sub else ""
+        flag = f"<span class='srt-tile-flag'>{x.flag}</span>" if x.flag else ""
         cells.append(f"<div class='srt-tile {x.size} {x.tone}'><div class='srt-tile-head'>"
-                     f"<span class='srt-tile-label'>{html.escape(x.label)}</span>{sub}</div>"
+                     f"<span class='srt-tile-label'>{html.escape(x.label)}</span>{sub}{flag}</div>"
                      f"<div class='srt-tile-value'>{html.escape(x.value)}{unit}</div></div>")
-    out = f"<div class='srt-tiles' style='grid-template-columns:{cols}'>{''.join(cells)}</div>"
+    band = "srt-tiles stacked" if stacked else "srt-tiles"
+    out = f"<div class='{band}' style='grid-template-columns:{cols}'>{''.join(cells)}</div>"
     if render:
         st.html(out)
     return out
