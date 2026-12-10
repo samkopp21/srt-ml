@@ -176,7 +176,7 @@ def test_case_study_show_me_keeps_the_hidden_layout():
     from lib import case_study as CS
     at = _app(PRICER)
     at.button(key="pricer_collapse").click().run()
-    at.switch_page("app_pages/0_Case_study.py").run()
+    at.switch_page("app_pages/0_Welcome.py").run()
     _clean(at)
     at.button(key="case_show_3a").click().run()
     _clean(at)

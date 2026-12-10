@@ -3,8 +3,9 @@
 On recopie dans un dossier temporaire SEULEMENT ce que GitHub recevra pour l'appli (app/, src/, config/,
 models/, deploy/, .streamlit/) : ni data/raw ni data/processed. Puis, dans un processus Python separe ou
 le paquet srt_ml installe en local est retire du chemin d'import (comme en ligne, ou il n'est pas installe),
-chaque page s'execute avec AppTest : cas pratique guide (onglet d'accueil, 8e : deals A et B ouverts par
-leurs boutons, NO-GO / GO), pricer (banque FDIC et saisie manuelle), Bank explorer avec son explication
+chaque page s'execute avec AppTest : page Welcome (video d'intro servie depuis app/static, puis cas pratique
+guide, 8e : deals A et B ouverts par leurs boutons, NO-GO / GO), pricer (banque FDIC et saisie manuelle),
+Bank explorer avec son explication
 SHAP, et les autres onglets. Le bouton Update data doit etre desactive en ligne (mode sombre :
 SRT_DASHBOARD_ONLINE=1 simule Streamlit Cloud) mais actif dans une copie locale vierge (mode clair, 10/12).
 """
@@ -41,6 +42,9 @@ out["srt_ml_file"] = sys.modules["srt_ml"].__file__
 out["home_exceptions"] = [e.message for e in at.exception]
 out["update_disabled"] = [b.disabled for b in at.sidebar.button if b.label == "Update data"]
 out["case"] = {"title": any("Which deal would you do?" in str(h.proto) for h in at.get("html"))}
+out["welcome_video"] = {"tag": any("<video" in str(h.proto) and "app/static/intro_poster.jpg" in str(h.proto)
+                                   for h in at.get("html")),
+                        "files": [(root / "app" / "static" / n).is_file() for n in ("intro.mp4", "intro_poster.jpg")]}
 for key in ("case_show_3a", "case_show_3b", "case_show_2a"):
     case = AppTest.from_file(str(root / "app" / "main.py"), default_timeout=120)
     case.session_state["light_mode"] = sys.argv[3] == "light"
@@ -50,7 +54,7 @@ for key in ("case_show_3a", "case_show_3b", "case_show_2a"):
                         "verdict": case.session_state["priced_result"].verdict if key != "case_show_2a" else None,
                         "banner": [b.key for b in case.button if b.key == "case_study_back"],
                         "shap": any("Contributions to raw LightGBM" in c.proto.spec for c in case.get("plotly_chart"))}
-at.switch_page("app_pages/5_SRT_pricer.py").run()            # landing tab = case study since 8e
+at.switch_page("app_pages/5_SRT_pricer.py").run()            # landing tab = Welcome (video + case study) since 10/12
 out["bank_cert"] = at.selectbox(key="bank_cert").value
 at.button(key="price_deal").click().run()
 res = at.session_state["priced_result"]
@@ -115,6 +119,7 @@ def test_every_page_runs_online_without_local_data(online_root, mode):
     assert out["missing_data"]                                   # ni data/raw ni data/processed
     assert Path(out["srt_ml_file"]).resolve().is_relative_to(online_root.resolve())
     assert out["home_exceptions"] == [] and out["case"]["title"]
+    assert out["welcome_video"] == {"tag": True, "files": [True, True]}   # page Welcome : video livree avec app/
     assert out["case"]["case_show_3a"] == {"exceptions": [], "verdict": "NO-GO", "banner": ["case_study_back"],
                                            "shap": False}
     assert out["case"]["case_show_3b"]["verdict"] == "GO" and out["case"]["case_show_3b"]["exceptions"] == []

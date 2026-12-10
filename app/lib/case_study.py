@@ -1,9 +1,11 @@
-"""Guided case study (brick 8e): "Which deal would you do?", the landing tab of the dashboard.
+"""Guided case study (brick 8e): "Which deal would you do?", on the Welcome tab under the video (lib/welcome.py).
 
 Two smaller US banks offer the same first-loss SRT tranche; a visitor (the professor) follows six
 numbered steps. Each "Show me" button opens another tab with every setting already filled in
 (st.session_state, then st.switch_page): nothing to type. A discreet banner on the opened tab
-("Case study · step N of 6") leads back here.
+("Case study · step N of 6") leads back here (Welcome tab, scrolled down to the case study).
+Layout (10/12/2026): airy, like the rest of the Welcome page (CSS block "Welcome" of lib/theme.py);
+the content and the buttons are those of 8e.
 
 Every figure is computed live with the functions of the other tabs (bank forecasts read by
 pricing.bank_prediction, pricing.price, crisis replays, local SHAP of lib.explorer), so the numbers
@@ -35,6 +37,7 @@ from lib.feature_labels import LABELS as FEATURE_DETAILS
 CONFIG_FILE = Path(__file__).resolve().parents[1] / "case_study.yaml"
 FAMILIES = pricing.FAMILIES
 STATE = "case_study"                  # session key: {"step", "page", "label"} of the tab opened from here
+RETURN = "case_study_return"          # session flag: back from a step, the Welcome tab scrolls to the case study
 N_STEPS = 6
 CONCLUSION = ("The model does not predict when the next crisis comes; "
               "it tells you which bank you should not insure.")
@@ -42,7 +45,7 @@ DISCLAIMER = ("Illustration built on public FDIC call reports and the production
               "Pool, tranche and coupons are hypothetical; this is not an assessment of either bank "
               "nor an investment recommendation.")
 # Pages opened by the buttons: file (for st.switch_page) and title (shown in the header strip).
-PAGES = {"case": ("app_pages/0_Case_study.py", "Case study"),
+PAGES = {"case": ("app_pages/0_Welcome.py", "Welcome"),
          "overview": ("app_pages/1_Overview.py", "Overview"),
          "explorer": ("app_pages/2_Bank_explorer.py", "Bank explorer"),
          "pricer": ("app_pages/5_SRT_pricer.py", "SRT pricer"),
@@ -333,6 +336,7 @@ def banner(page_title: str) -> None:
                         type="tertiary", width="stretch",
                         help="Return to the six steps of the guided case study."):
             st.session_state[STATE] = None
+            st.session_state[RETURN] = True          # the Welcome tab opens on the case study, not on the video
             st.switch_page(PAGES["case"][0])
 
 
@@ -359,14 +363,17 @@ def _rows(rows: list[tuple[str, str]]) -> str:
 
 
 def _step(n: int, title: str, tab: str, look: str, shows: str, buttons: list[tuple[str, str, dict]], f: dict) -> None:
-    UI.section(f"Step {n} · {title}", tab)
-    left, right = st.columns([5.2, 1], gap="medium", vertical_alignment="center")
-    left.html(_rows([("What to look at", look), ("What it shows", shows)]))
-    with right:
-        for label, key, kwargs in buttons:
-            if st.button(label, key=key, icon=":material/arrow_forward:", width="stretch",
-                         help=f"Opens the {tab} tab with the settings of this step already filled in."):
-                st.switch_page(open_step(f, n if n <= N_STEPS else 7, **kwargs))
+    """One step: title and tab it opens, the two text rows, its "Show me" button(s) on the right."""
+    with st.container(key=f"case_step_{n}"):
+        left, right = st.columns([4.4, 1.25], gap="large", vertical_alignment="center")
+        left.html(f"<div class='srt-wstep-head'><span class='srt-wstep-title'>Step {n} · {html.escape(title)}</span>"
+                  f"<span class='srt-wstep-tab'>{html.escape(tab)}</span></div>"
+                  + _rows([("What to look at", look), ("What it shows", shows)]))
+        with right:
+            for label, key, kwargs in buttons:
+                if st.button(label, key=key, icon=":material/arrow_forward:", width="stretch",
+                             help=f"Opens the {tab} tab with the settings of this step already filled in."):
+                    st.switch_page(open_step(f, n if n <= N_STEPS else 7, **kwargs))
 
 
 def render() -> None:
@@ -384,28 +391,24 @@ def render() -> None:
     mix = " / ".join(f"{p['mix'][k]}% {pricing.FAMILY_LABELS[k] if k != 're' else 'real estate'}"
                      for k in FAMILIES if p["mix"].get(k))
     tranche_usd = (p["detach"] - p["attach"]) / 100 * p["pool_amount"]
-    left, right = st.columns([1, 1.25], gap="medium", vertical_alignment="center")
-    with left:
-        UI.note(
-            "<b class='srt-case-title'>Which deal would you do?</b> "
-            "You run a fund that buys <b>significant risk transfer</b> (SRT) tranches from banks. "
-            f"Two smaller banks each offer you the <b>first-loss tranche</b> of a ${p['pool_amount']:,.0f}m loan pool "
-            "with the same structure; you can take only one. "
-            f"Bank A pays more: <b>{_pct(a['coupon'])}</b> a year against <b>{_pct(b['coupon'])}</b> for bank B.",
-            "warn")
-    with right:
-        C.kpi_tiles([
-            C.Tile(f"Bank A · {a['name']}", f"{100 * a['coupon']:.2f}", "%", "l",
-                   f"Offered coupon · {a['state']} · {a['region']}", "accent"),
-            C.Tile(f"Bank B · {b['name']}", f"{100 * b['coupon']:.2f}", "%", "l",
-                   f"Offered coupon · {b['state']} · {b['region']}"),
-            C.Tile("Same deal for both", f"{p['attach']:g}–{p['detach']:g}", "%", "m",
-                   f"First-loss tranche (${tranche_usd:,.0f}m) of a ${p['pool_amount']:,.0f}m pool · {mix} · "
-                   f"{p['maturity']} years · required yield {p['required_yield']:g}%"),
-        ])
-        UI.info_line([f"Same deal: first-loss tranche {p['attach']:g}–{p['detach']:g}% (${tranche_usd:,.0f}m)",
-                      f"${p['pool_amount']:,.0f}m pool", html.escape(mix), f"{p['maturity']} years",
-                      f"required yield {p['required_yield']:g}%"])
+    # Welcome layout (10/12): the situation, then the three tiles under it, full width; the tiles show their
+    # whole sub-label (no "…"), so the former one-line deal summary under them would only repeat the third tile.
+    UI.note(
+        "<b class='srt-case-title'>Which deal would you do?</b> "
+        "You run a fund that buys <b>significant risk transfer</b> (SRT) tranches from banks. "
+        f"Two smaller banks each offer you the <b>first-loss tranche</b> of a ${p['pool_amount']:,.0f}m loan pool "
+        "with the same structure; you can take only one. "
+        f"Bank A pays more: <b>{_pct(a['coupon'])}</b> a year against <b>{_pct(b['coupon'])}</b> for bank B.",
+        "warn")
+    C.kpi_tiles([
+        C.Tile(f"Bank A · {a['name']}", f"{100 * a['coupon']:.2f}", "%", "l",
+               f"Offered coupon · {a['state']} · {a['region']}", "accent"),
+        C.Tile(f"Bank B · {b['name']}", f"{100 * b['coupon']:.2f}", "%", "l",
+               f"Offered coupon · {b['state']} · {b['region']}"),
+        C.Tile("Same deal for both", f"{p['attach']:g}–{p['detach']:g}", "%", "m",
+               f"First-loss tranche (${tranche_usd:,.0f}m) of a ${p['pool_amount']:,.0f}m pool · {mix} · "
+               f"{p['maturity']} years · required yield {p['required_yield']:g}%"),
+    ])
     with UI.about():
         UI.about_section("How the case study works")
         st.caption("Six steps. Each “Show me” button opens a tab with the right settings; the strip at the top "

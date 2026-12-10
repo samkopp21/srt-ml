@@ -77,7 +77,7 @@ def test_no_page_title_and_every_tab_has_its_help_bubble():
         text = _html(at)
         assert "srt-page-head" not in text                     # big title + lead sentence removed
         assert "srt-help" in text and "data-tip" in text       # (?) next to the tab name in the strip
-    assert set(components.PAGE_HELP) >= {"Case study", "Overview", "Bank explorer", "Model performance",
+    assert set(components.PAGE_HELP) >= {"Welcome", "Overview", "Bank explorer", "Model performance",
                                          "Features", "SRT pricer", "Data and method"}
 
 

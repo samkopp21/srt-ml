@@ -3,9 +3,10 @@
 ## Quick start (no key needed)
 
 - **Online app:** <https://TO-BE-COMPLETED.streamlit.app> (link to be completed).
-- **Start with the Case study tab** (the landing page, about five minutes): two smaller banks offer the same
-  first-loss SRT tranche and you can take only one. Six steps, each with a "Show me" button that opens the
-  right tab with every setting already filled in; a strip at the top of that tab brings you back. One-page
+- **Start with the Welcome tab** (the landing page): a two-minute narrated video introduction (click the
+  image to play it, sound on), then the guided case study (about five minutes): two smaller banks offer the
+  same first-loss SRT tranche and you can take only one. Six steps, each with a "Show me" button that opens
+  the right tab with every setting already filled in; a strip at the top of that tab brings you back. One-page
   printable version: [`docs/case_study.pdf`](docs/case_study.pdf).
 - **Locally** (with [uv](https://docs.astral.sh/uv/) installed), in the project folder: `uv sync`, then `uv run python -m streamlit run app/main.py`.
 - The FRED API key is only needed to update the data (Update data button); every tab, the pricer included, runs on the shipped copy in `deploy/`.
@@ -25,9 +26,10 @@ data, bank by bank, and turns it into a price.
 2. **Price**: a one-factor Vasicek / Monte Carlo pricer of a first-loss tranche on a pool of that bank's
    loans: fair coupon, loss distribution of the tranche (VaR, ES, wipe-out probability), investor IRR,
    GO / NO-GO against a proposed coupon, replay of past crises.
-3. **Dashboard**: a Streamlit application with seven tabs (Case study, Overview, Bank explorer, Model
-   performance, Features, SRT pricer, Data and method), in a dark "risk desk" theme with a light mode. The
-   guided Case study is the landing tab; the choice of its two banks is documented in `docs/case_study.md`
+3. **Dashboard**: a Streamlit application with seven tabs (Welcome, Overview, SRT pricer, Bank explorer,
+   Model performance, Features, Data and method), in a dark "risk desk" theme with a light mode. The Welcome
+   tab is the landing page: the introduction video (`app/static/intro.mp4`, served by Streamlit's static file
+   serving) and the guided case study; the choice of its two banks is documented in `docs/case_study.md`
    (in French) and made by `scripts/case_study_select.py`.
 
 ## Data
@@ -97,7 +99,7 @@ case study `case_study.md`).
 2. `uv sync --extra dev` creates `.venv` with the locked libraries (`uv.lock`).
 3. Launch the dashboard: `uv run python -m streamlit run app/main.py`
    (on Windows with Smart App Control, always go through `python -m streamlit`). Without local data, the
-   app reads the light copy in `deploy/`: all seven tabs, the case study and the pricer work, with the banks of the latest
+   app reads the light copy in `deploy/`: all seven tabs, the video, the case study and the pricer work, with the banks of the latest
    call report.
 4. Optional, only to download and rebuild the data: copy `.env.example` to `.env` and paste a free FRED API
    key (<https://fredaccount.stlouisfed.org/apikeys>; the key never goes into the code or Git), then click

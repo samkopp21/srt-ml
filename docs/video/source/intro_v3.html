@@ -1,0 +1,429 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face{font-family:'Plex';src:url(node_modules/@fontsource/ibm-plex-sans-condensed/files/ibm-plex-sans-condensed-latin-400-normal.woff2);font-weight:400}
+@font-face{font-family:'Plex';src:url(node_modules/@fontsource/ibm-plex-sans-condensed/files/ibm-plex-sans-condensed-latin-500-normal.woff2);font-weight:500}
+@font-face{font-family:'Plex';src:url(node_modules/@fontsource/ibm-plex-sans-condensed/files/ibm-plex-sans-condensed-latin-600-normal.woff2);font-weight:600}
+@font-face{font-family:'Plex';src:url(node_modules/@fontsource/ibm-plex-sans-condensed/files/ibm-plex-sans-condensed-latin-700-normal.woff2);font-weight:700}
+@font-face{font-family:'PlexMono';src:url(node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff2);font-weight:400}
+@font-face{font-family:'PlexMono';src:url(node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-500-normal.woff2);font-weight:500}
+@font-face{font-family:'PlexMono';src:url(node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-600-normal.woff2);font-weight:600}
+html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:#0b0d10}
+#bg{position:absolute;inset:-80px;background-image:radial-gradient(rgba(255,255,255,0.055) 1.3px,transparent 1.6px);background-size:40px 40px}
+#vig{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 45%,rgba(11,13,16,0) 45%,rgba(6,7,9,0.7) 100%)}
+#stage{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:960px 480px}
+#ui{position:absolute;inset:0}
+svg{position:absolute;left:0;top:0;overflow:visible}
+.a{position:absolute;box-sizing:border-box}
+.lbl{font-family:'PlexMono';font-size:18px;letter-spacing:.12em;color:#8a9099;text-transform:uppercase;font-weight:500;white-space:nowrap}
+.val{font-family:'PlexMono';font-size:52px;color:#e8eaed;font-weight:500;white-space:nowrap;line-height:1}
+.pl{font-family:'Plex';color:#e8eaed;white-space:nowrap}
+.sub{font-family:'Plex';font-weight:500;font-size:46px;color:#e8eaed;text-align:center;width:1640px;left:140px;bottom:78px;line-height:1.22;text-shadow:0 2px 14px rgba(0,0,0,.6)}
+.sub b{color:#f2a541;font-weight:600}
+.panel{background:#12151a;border:1.5px solid #262a30;border-radius:6px}
+.ctr{transform:translate(-50%,-50%)}
+</style></head><body>
+<div id="bg"></div><div id="vig"></div>
+<div id="stage"><svg id="sv1" width="1920" height="1080"></svg><div id="layer"></div><svg id="sv2" width="1920" height="1080"></svg></div>
+<div id="ui"></div>
+<script>
+const LOSS = __LOSS__;
+const C={bg:'#0b0d10',panel:'#12151a',panel2:'#171b21',line:'#262a30',text:'#c4c8ce',head:'#e8eaed',muted:'#6f7680',amber:'#f2a541',blue:'#5b9bd5',gray:'#8a9099',green:'#4cc38a',red:'#e05252'};
+const H2A=(h,a)=>{const n=parseInt(h.slice(1),16);return[n>>16&255,n>>8&255,n&255,a]};
+const css=c=>`rgba(${c[0]|0},${c[1]|0},${c[2]|0},${Math.max(0,Math.min(1,c[3])).toFixed(3)})`;
+const mix=(a,b,x)=>a.map((v,i)=>v+(b[i]-v)*x);
+const cl=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
+const p=(t,a,b)=>cl((t-a)/(b-a));
+const eio=x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2;
+const eo=x=>1-Math.pow(1-x,3);
+const ei=x=>x*x;
+const bk=x=>{const c1=1.5,c3=c1+1;return x<=0?0:1+c3*Math.pow(x-1,3)+c1*Math.pow(x-1,2)};
+const L=(a,b,x)=>a+(b-a)*x;
+const fio=(t,a,b,c,d)=>Math.min(eo(p(t,a,b)),1-p(t,c,d)); // fade in a..b, out c..d
+function rng(s){return function(){s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function gauss(r){return Math.sqrt(-2*Math.log(r()+1e-9))*Math.cos(2*Math.PI*r())}
+
+const ST=document.getElementById('stage'),LY=document.getElementById('layer'),UI=document.getElementById('ui');
+const SV1=document.getElementById('sv1'),SV2=document.getElementById('sv2');
+function D(par,cls,html,style){const e=document.createElement('div');e.className='a '+(cls||'');if(html)e.innerHTML=html;if(style)e.style.cssText+=style;par.appendChild(e);return e}
+function N(tag,attrs,par){const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const k in attrs)e.setAttribute(k,attrs[k]);(par||SV1).appendChild(e);return e}
+function A(e,o){for(const k in o)e.setAttribute(k,o[k])}
+function R(e,x,y,w,h){e.style.left=x+'px';e.style.top=y+'px';if(w!==undefined)e.style.width=w+'px';if(h!==undefined)e.style.height=h+'px'}
+function O(e,o){e.style.opacity=Math.max(0,Math.min(1,o)).toFixed(3);e.style.visibility=o<=0.001?'hidden':'visible'}
+function T(e,s){e.style.transform=s}
+const lockSVG=`<svg width="44" height="54" viewBox="0 0 44 54" style="position:static"><path class="sh" d="M11 24 V15 a11 11 0 0 1 22 0 V24" fill="none" stroke="#f2a541" stroke-width="4.5" stroke-linecap="round"/><rect x="4" y="23" width="36" height="28" rx="4" fill="#f2a541"/><circle cx="22" cy="35" r="3.6" fill="#0b0d10"/><rect x="20.4" y="36" width="3.2" height="8" rx="1.5" fill="#0b0d10"/></svg>`;
+const checkSVG=c=>`<svg width="34" height="34" viewBox="0 0 34 34" style="position:static"><circle cx="17" cy="17" r="15.5" fill="none" stroke="${c}" stroke-width="2.5"/><path d="M10 17.5 l5 5 l9 -10" fill="none" stroke="${c}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
+// ---------- UI layer: logo, header, chapter, subtitles ----------
+const logo=D(UI,'pl','<span>S</span><span>R</span><span>T</span><span style="color:#f2a541">·</span><span>M</span><span>L</span>','font-weight:700;font-size:150px;letter-spacing:.07em;line-height:1;transform-origin:0 0;left:0;top:0');
+const logoChars=[...logo.children];logoChars.forEach(s=>{s.style.display='inline-block'});
+const tagline=D(UI,'pl','Forecasting US bank loan losses to price SRT first-loss tranches','font-size:38px;font-weight:400;color:#c4c8ce;width:1600px;left:160px;text-align:center');
+const hdrDiv=D(UI,'','','left:0;top:36px;width:1.5px;height:28px;background:#262a30');
+const chapters=[[4.0,'01','The problem'],[16.0,'02','Synthetic risk transfer'],[31.4,'03','Why banks do it'],[44.4,'04','The investor’s seat'],[59.6,'05','The question'],[72.6,'06','The model'],[94.0,'07','The pricer'],[102.4,'08','Your turn']];
+const chapEls=chapters.map(c=>D(UI,'lbl',`<span style="color:#f2a541">${c[1]}</span>&nbsp;&nbsp;${c[2]}`,'top:40px;color:#c4c8ce'));
+const illus=D(UI,'lbl','Illustrative example','top:40px;right:60px;color:#6f7680');
+const SUBS=[
+[4.6,8.4,'A US bank holds <b>$1bn</b> of residential loans.'],
+[8.4,12.0,'Regulators weigh them by risk: <b>$500m</b> of risk-weighted assets.'],
+[12.0,16.0,'It must lock <b>~$50m</b> of its own capital against them.'],
+[16.6,20.4,'Synthetic risk transfer: the bank keeps the loans…'],
+[20.4,24.4,'…but sells the <b>first 5% of losses</b> to an investor.'],
+[24.4,28.6,'Risk-weighted assets fall by <b>$300m</b>: <b>~$30m</b> of capital freed.'],
+[28.6,31.4,'The investor earns a <b>coupon</b> for taking that risk.'],
+[31.8,36.4,'Why do banks do it? The freed capital is lent again and earns <b>new interest income</b>.'],
+[36.4,40.4,'The bank no longer bears the first losses, but it now pays the <b>coupon</b>.'],
+[40.4,44.4,'Net: usually positive for the bank, and <b>cheaper than raising new equity</b>.'],
+[44.8,48.0,'This project takes the <b>investor’s seat</b>.'],
+[48.0,52.8,'SRT deals are private and tailor-made: there is <b>no market price</b> to look up.'],
+[52.8,56.6,'The coupon is <b>negotiated</b> with the bank, deal by deal.'],
+[56.6,59.6,'So the investor needs its own view of the risk.'],
+[60.4,65.2,'Low losses: the investor keeps the coupon. A crisis: the tranche is <b>wiped out</b>.'],
+[65.2,67.6,'So what coupon is <b>fair</b>?'],
+[67.6,72.6,'It depends on the bank, its loan mix, the economy… and ultimately on <b>future losses</b>.'],
+[73.0,77.8,'Every US bank, every quarter since 1985: four decades of loan losses.'],
+[77.8,83.8,'Plus the economy, state by state: <b>unemployment</b>, <b>house prices</b>, <b>interest rates</b>.'],
+[83.8,88.4,'A machine learning model forecasts each bank’s loan losses <b>one year ahead</b>.'],
+[88.4,94.0,'Tested only on years it never saw: <b>84%</b> of 2007–11 bank failures were in its riskiest 10%, a year before.'],
+[94.4,98.0,'The forecast feeds a credit simulation of <b>50,000</b> possible futures.'],
+[98.0,102.4,'Output: the <b>fair coupon</b>, the tail risk, and a <b>go / no-go</b> on the deal.'],
+[103.2,106.6,'Two banks offer you the same deal. <b>Which one would you fund?</b>'],
+[106.6,999,'Follow the case study below.']];
+const subEls=SUBS.map(s=>D(UI,'sub',s[2]));
+
+// ---------- Scene 1-2: pool, RWA, capital, tranche, investor ----------
+const pool=D(LY,'','','border:2px solid rgba(91,155,213,.9);background:rgba(91,155,213,.13) repeating-linear-gradient(to bottom,transparent 0 25px,rgba(91,155,213,.16) 25px 26px);border-radius:4px');
+const poolLbl=D(LY,'lbl','Loan pool');const poolLbl2=D(LY,'lbl','Bank keeps');const poolVal=D(LY,'val','');
+const rwa=D(LY,'','','border-radius:4px');const rwaLbl=D(LY,'lbl','Risk-weighted assets');const rwaVal=D(LY,'val','');
+const cap=D(LY,'','','border-radius:4px');const capLbl=D(LY,'lbl','Capital required');const capVal=D(LY,'val','');
+const lock=D(LY,'',lockSVG);const lockSh=lock.querySelector('.sh');
+const ar1=N('path',{stroke:C.gray,'stroke-width':2.5,fill:'none'}),ah1=N('path',{fill:C.gray});
+const ar2=N('path',{stroke:C.gray,'stroke-width':2.5,fill:'none'}),ah2=N('path',{fill:C.gray});
+const arL1=D(LY,'lbl','× 50% risk weight','color:#c4c8ce'),arL2=D(LY,'lbl','× ~10% capital','color:#c4c8ce');
+const cut=D(LY,'','','height:3px;background:#f2a541;box-shadow:0 0 18px 4px rgba(242,165,65,.55);border-radius:2px');
+const ghost=D(LY,'','<div class="lbl" style="position:absolute;left:0;right:0;top:24px;text-align:center;color:#f2a541;font-size:15px">protected</div>','border:2px dashed rgba(242,165,65,.75);border-radius:4px');
+const inv=D(LY,'panel','');
+const invIcon=D(LY,'',`<svg width="80" height="80" viewBox="0 0 80 80" style="position:static"><circle cx="40" cy="26" r="17" fill="none" stroke="#f2a541" stroke-width="3"/><path d="M10 74 a30 26 0 0 1 60 0" fill="none" stroke="#f2a541" stroke-width="3" stroke-linecap="round"/></svg>`);
+const invLbl=D(LY,'lbl','Investor','color:#e8eaed;font-size:20px');
+const slot=D(LY,'','','border:1.5px dashed #3a3f47;border-radius:4px');
+const tr=D(LY,'','<div class="trl" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:PlexMono;font-weight:600;color:#0b0d10;letter-spacing:.06em;white-space:nowrap">FIRST 5% OF LOSSES · $50m</div>','background:#f2a541;border-radius:4px;box-shadow:0 0 30px rgba(242,165,65,.25)');
+const trl=tr.querySelector('.trl');
+const delta=D(LY,'val','−$300m','font-size:28px;color:#f2a541');
+const badge=D(LY,'','~$30m of capital freed','background:#f2a541;color:#0b0d10;font-family:Plex;font-weight:600;font-size:28px;display:flex;align-items:center;justify-content:center;border-radius:28px;white-space:nowrap');
+const cpPath=N('path',{d:'M560 300 Q820 200 1040 430',stroke:'rgba(242,165,65,.35)','stroke-width':2,'stroke-dasharray':'4 8',fill:'none'});
+const cpDots=[...Array(9)].map(()=>N('circle',{r:6,fill:C.amber},SV2));
+const cpLbl=D(LY,'lbl','Coupon','color:#f2a541');
+
+// ---------- Scene 3 ----------
+const qTxt=D(LY,'pl','COUPON = <span class="qm" style="color:#f2a541;display:inline-block">?</span>','font-family:PlexMono;font-weight:600;font-size:50px;letter-spacing:.04em');
+const qm=qTxt.querySelector('.qm');
+function scen(lbl){const box=D(LY,'','<div class="f" style="position:absolute;left:0;top:0;bottom:0;background:#e05252;border-radius:3px"></div>','border:2px solid #f2a541;background:rgba(242,165,65,.28);border-radius:4px;overflow:hidden');const l=D(LY,'lbl',lbl,'color:#e8eaed;font-size:20px');return{box,f:box.querySelector('.f'),l}}
+const calm=scen('Calm years'),cris=scen('Crisis');
+const calmChk=D(LY,'',checkSVG(C.green));
+const calmCap=D(LY,'pl','Investor keeps the coupon','font-size:28px;color:#c4c8ce');
+const crisCap=D(LY,'pl','Investor loses the $50m','font-size:28px;color:#c4c8ce');
+const wiped=D(LY,'','WIPED OUT','font-family:PlexMono;font-weight:600;font-size:26px;letter-spacing:.1em;color:#fff');
+const chipTxt=['The bank','Its loan mix','The economy','Future losses'];
+const chips=chipTxt.map((s,i)=>D(LY,'',s,`font-family:Plex;font-weight:${i==3?600:500};font-size:30px;height:66px;width:270px;display:flex;align-items:center;justify-content:center;border-radius:33px;white-space:nowrap;`+(i==3?'background:#f2a541;color:#0b0d10':'background:#12151a;border:1.5px solid #3a3f47;color:#e8eaed')));
+const chipLines=chipTxt.map((s,i)=>N('path',{stroke:i==3?C.amber:'#4a4f57','stroke-width':i==3?3:2,fill:'none'}));
+
+// ---------- Scene 4: chart, model, deciles ----------
+const gGrid=[0,1,2,3].map(v=>N('line',{stroke:'rgba(255,255,255,.07)','stroke-width':1.2}));
+const gYL=[0,1,2,3].map(v=>D(LY,'lbl',v+'%','font-size:16px;color:#6f7680;text-align:right;width:60px'));
+const years=[1985,1995,2005,2015,2025];const gXL=years.map(y=>D(LY,'lbl',''+y,'font-size:16px;color:#6f7680'));
+const bands=[[12,31,'S&L'],[92,107,'GFC'],[140,145,'COVID']].map(b=>({b,r:N('rect',{fill:'rgba(138,144,153,.13)'}),l:D(LY,'lbl',b[2],'font-size:15px;color:#8a9099')}));
+const gArea=N('path',{fill:'rgba(242,165,65,.09)'});const gLine=N('path',{stroke:C.amber,'stroke-width':3.5,fill:'none','stroke-linejoin':'round'});
+const gGlow=N('circle',{r:20,fill:'rgba(242,165,65,.22)'},SV2),gHead=N('circle',{r:7,fill:C.amber},SV2);
+const gTitle=D(LY,'lbl','US bank loan losses · net charge-offs, % of loans','color:#c4c8ce');
+const tags=['state unemployment','house prices','rates &amp; credit spreads'].map(s=>D(LY,'',`<span style="color:#f2a541">+</span>&nbsp;${s}`,'font-family:PlexMono;font-size:16px;letter-spacing:.06em;text-transform:uppercase;color:#e8eaed;background:#12151a;border:1.5px solid #262a30;border-radius:4px;padding:7px 12px;white-space:nowrap'));
+const r1=rng(7);const dots=[...Array(90)].map((_,i)=>({x:0,y:0,fi:51.8+r1()*0.4,s:53.0+i*0.014,e:N('circle',{r:6,fill:C.gray},SV1)}));
+const mbox=D(LY,'panel','<div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center"><div class="pl" style="font-weight:600;font-size:38px">LightGBM</div><div class="lbl" style="font-size:15px;margin-top:6px">52 features</div></div>');
+const outs=[['#0418','0.21%'],['#1172','0.47%'],['#3051','0.09%'],['#2297','2.84%']];
+const outRows=outs.map((o,i)=>D(LY,'',`<span style="color:#6f7680">BANK ${o[0]}</span>&nbsp;&nbsp;<span style="color:#6f7680">→</span>&nbsp;&nbsp;<span class="v" style="color:${i==3?'#f2a541':'#e8eaed'}">${o[1]}</span>`,'font-family:PlexMono;font-size:27px;font-weight:500;white-space:nowrap'));
+const outLines=outs.map(()=>N('path',{stroke:'#4a4f57','stroke-width':2,fill:'none'}));
+const outHdr=D(LY,'lbl','Next-year loss forecast','color:#c4c8ce');
+const cells=[...Array(10)].map(()=>N('rect',{rx:4,fill:C.panel2,stroke:C.line,'stroke-width':1.5},SV1));
+const decT=D(LY,'lbl','Model risk deciles · one year before','color:#c4c8ce');
+const decLo=D(LY,'lbl','Lowest risk','font-size:16px'),decHi=D(LY,'lbl','Highest risk','font-size:16px;color:#e05252');
+const r2=rng(11);const assign=[];for(let i=0;i<42;i++)assign.push(9);[8,8,8,8,7,7,6,4].forEach(c=>assign.push(c));
+const perm=[...Array(50).keys()].sort(()=>r2()-.5);
+const slotCount={};const fails=assign.map((c,k)=>{const j=slotCount[c]=(slotCount[c]||0);slotCount[c]++;return{c,j,sx:380+r2()*1200,order:perm[k],e:N('circle',{r:5.5,fill:C.red},SV2)}});
+const big84=D(LY,'val','84%','font-size:100px;font-weight:600;color:#f2a541');
+const cap84=D(LY,'lbl','of 2007–11 failures','color:#c4c8ce;font-size:17px');
+
+// ---------- Scene 5 ----------
+const pill=D(LY,'','<div class="lbl" style="position:absolute;left:22px;top:16px;font-size:15px;color:#f2a541">Input</div><div class="pl" style="position:absolute;left:22px;top:42px;font-size:30px;font-weight:500">Next-year loss forecast</div>','background:#12151a;border:2px solid #f2a541;border-radius:8px');
+const a51=N('path',{stroke:C.gray,'stroke-width':2.5,fill:'none'}),h51=N('path',{fill:C.gray});
+const a52=N('path',{stroke:C.gray,'stroke-width':2.5,fill:'none'}),h52=N('path',{fill:C.gray});
+const sim=D(LY,'panel','<div class="lbl" style="position:absolute;left:20px;top:16px;color:#c4c8ce">Credit simulation</div><div class="sc lbl" style="position:absolute;right:20px;top:16px;color:#f2a541"></div>');
+const simCnt=sim.querySelector('.sc');
+const r3=rng(23);const paths=[...Array(42)].map((_,i)=>{const z=gauss(r3);const pts=[0];let Lc=0;const jump=r3()<0.12;for(let k=1;k<=30;k++){Lc+=Math.max(0,0.012*Math.exp(0.55*z)*(0.4+r3()*1.2));if(jump&&k==12+((r3()*8)|0))Lc+=0.35+r3()*0.3;pts.push(Lc)}const fin=Math.min(1,Lc);return{pts:pts.map(v=>Math.min(1,v)),red:fin>0.72,s:63.2+i*0.03,e:N('path',{fill:'none','stroke-width':2,'stroke-linejoin':'round'},SV2)}});
+const hist=D(LY,'panel','<div class="lbl" style="position:absolute;left:20px;top:16px;color:#c4c8ce">Tranche loss · share of scenarios</div>');
+const hb=[...Array(20)].map((_,i)=>{const x=(i+.5)/20;return Math.pow(x,0.9)*Math.exp(-x/0.13)});const hmax=Math.max(...hb);
+const bars=hb.map((v,i)=>({h:v/hmax,e:N('rect',{fill:C.amber,rx:2},SV2)}));bars.push({h:0.16,red:1,e:N('rect',{fill:C.red,rx:2},SV2)});
+const wipeL=D(LY,'lbl','Wiped out','font-size:14px;color:#e05252');
+const tiles=[['Fair coupon','The price of the risk'],['Tail risk','VaR, ES, wipe-out odds'],['Decision','']].map(s=>D(LY,'panel',`<div class="lbl" style="position:absolute;left:22px;top:18px;color:#c4c8ce">${s[0]}</div><div class="pl" style="position:absolute;left:22px;top:52px;font-size:30px;font-weight:500">${s[1]}</div>`));
+const goB=D(LY,'','','height:46px;width:190px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-family:PlexMono;font-weight:600;font-size:24px;letter-spacing:.06em');
+
+// ---------- Scene 6 ----------
+function card(name){return D(LY,'panel',`<div class="pl" style="position:absolute;left:34px;top:30px;font-size:48px;font-weight:700;letter-spacing:.06em">${name}</div>`+
+ [['Same pool',checkSVG(C.green)],['Same tranche',checkSVG(C.green)],['Different bank','<div style="width:34px;height:34px;border-radius:17px;border:2.5px solid #f2a541;color:#f2a541;font-family:Plex;font-weight:700;font-size:22px;display:flex;align-items:center;justify-content:center;box-sizing:border-box">?</div>']]
+ .map((r,i)=>`<div class="row" style="position:absolute;left:34px;top:${128+i*64}px;display:flex;align-items:center;gap:16px">${r[1]}<span class="pl" style="font-size:30px;font-weight:500;${i==2?'color:#f2a541':''}">${r[0]}</span></div>`).join(''),'border-width:2px')}
+const cardA=card('BANK A'),cardB=card('BANK B');
+const vs=D(LY,'','?','width:104px;height:104px;border-radius:52px;border:2.5px solid #f2a541;color:#f2a541;font-family:Plex;font-weight:700;font-size:62px;display:flex;align-items:center;justify-content:center;background:#0b0d10');
+const down=N('path',{d:'M-22 -10 L0 12 L22 -10',stroke:C.amber,'stroke-width':5,fill:'none','stroke-linecap':'round','stroke-linejoin':'round'},SV2);
+const down2=N('path',{d:'M-22 -10 L0 12 L22 -10',stroke:'rgba(242,165,65,.4)','stroke-width':5,fill:'none','stroke-linecap':'round','stroke-linejoin':'round'},SV2);
+
+
+const MAC=__MACRO__;
+// ---------- W: why banks do it ----------
+const wTitle=D(LY,'lbl','Why banks do it · yearly P&amp;L effect for the bank','color:#c4c8ce');
+const wBase=N('line',{x1:380,x2:1700,y1:640,y2:640,stroke:'#3a3f47','stroke-width':2});
+const WB=[[420,'#4cc38a','New interest income','freed capital is lent again'],[760,'#4cc38a','Losses passed on','first 5% now borne by the investor'],[1100,'#e05252','Coupon paid','to the investor'],[1440,'#f2a541','Net for the bank','usually positive']];
+const wBars=WB.map(b=>D(LY,'',' ',`background:${b[1]};opacity:.9;border-radius:3px`));
+const wLab=WB.map(b=>D(LY,'',`<div class="pl" style="font-size:26px;font-weight:600;text-align:center">${b[2]}</div><div class="pl" style="font-size:20px;color:#8a9099;text-align:center;margin-top:4px">${b[3]}</div>`,'width:340px'));
+const wCon=[0,1,2].map(()=>N('path',{stroke:'#6f7680','stroke-width':2,'stroke-dasharray':'6 6',fill:'none'}));
+const wEq=D(LY,'',checkSVG('#0b0d10').replace('width="34" height="34"','width="28" height="28"')+'<span>Cheaper than new equity</span>','background:#f2a541;color:#0b0d10;font-family:Plex;font-weight:600;font-size:26px;height:54px;padding:0 22px;border-radius:27px;display:flex;align-items:center;gap:10px;white-space:nowrap');
+// ---------- N: investor's seat ----------
+const bankIco=`<svg width="84" height="80" viewBox="0 0 84 80" style="position:static"><path d="M6 26 L42 6 L78 26 Z" fill="none" stroke="#5b9bd5" stroke-width="3" stroke-linejoin="round"/>${[16,32,52,68].map(x=>`<line x1="${x}" y1="32" x2="${x}" y2="62" stroke="#5b9bd5" stroke-width="5"/>`).join('')}<line x1="4" y1="70" x2="80" y2="70" stroke="#5b9bd5" stroke-width="4"/></svg>`;
+const nBank=D(LY,'panel',`<div style="position:absolute;left:0;right:0;top:56px;display:flex;justify-content:center">${bankIco}</div><div class="lbl" style="position:absolute;left:0;right:0;top:168px;text-align:center;color:#e8eaed;font-size:22px">Bank</div><div class="pl" style="position:absolute;left:0;right:0;top:208px;text-align:center;font-size:22px;color:#8a9099">pays the coupon</div>`);
+const nInv=D(LY,'panel',`<div style="position:absolute;left:0;right:0;top:54px;display:flex;justify-content:center"><svg width="84" height="84" viewBox="0 0 80 80" style="position:static"><circle cx="40" cy="26" r="17" fill="none" stroke="#f2a541" stroke-width="3"/><path d="M10 74 a30 26 0 0 1 60 0" fill="none" stroke="#f2a541" stroke-width="3" stroke-linecap="round"/></svg></div><div class="lbl" style="position:absolute;left:0;right:0;top:168px;text-align:center;color:#e8eaed;font-size:22px">Investor</div><div class="pl" style="position:absolute;left:0;right:0;top:208px;text-align:center;font-size:22px;color:#8a9099">takes the first losses</div>`);
+const nYou=D(LY,'','YOU','background:#f2a541;color:#0b0d10;font-family:PlexMono;font-weight:600;font-size:22px;letter-spacing:.14em;padding:6px 16px;border-radius:16px');
+const nTerm=D(LY,'panel','<div class="lbl" style="position:absolute;left:22px;top:18px;color:#c4c8ce">SRT first-loss · market price</div><div class="tv" style="position:absolute;left:22px;top:54px;font-family:PlexMono;font-weight:500;font-size:52px;color:#e8eaed;line-height:1"></div>');
+const nTV=nTerm.querySelector('.tv');
+const nStrike=D(LY,'','','height:4px;background:#e05252;border-radius:2px');
+const nNoMk=D(LY,'','No public market','font-family:PlexMono;font-size:18px;letter-spacing:.1em;text-transform:uppercase;color:#e05252;border:1.5px solid #e05252;border-radius:4px;padding:6px 12px;white-space:nowrap');
+const nCh=['Custom pool','Custom tranche','Custom terms'].map(s=>D(LY,'',s,'font-family:Plex;font-weight:500;font-size:24px;color:#e8eaed;background:#12151a;border:1.5px solid #3a3f47;border-radius:24px;height:48px;width:200px;display:flex;align-items:center;justify-content:center;white-space:nowrap'));
+const nLine=N('path',{d:'M566 610 L1354 610',stroke:'#3a3f47','stroke-width':2,'stroke-dasharray':'5 7',fill:'none'});
+const OFF=[['bank','11%',53.0],['inv','15%',53.9],['bank','12.5%',54.8],['inv','14%',55.7]];
+const nOff=OFF.map(o=>D(LY,'',o[1],`font-family:PlexMono;font-weight:600;font-size:28px;height:54px;width:130px;border-radius:27px;display:flex;align-items:center;justify-content:center;background:#0b0d10;border:2px solid ${o[0]=='bank'?'#5b9bd5':'#f2a541'};color:${o[0]=='bank'?'#5b9bd5':'#f2a541'}`));
+// ---------- M: macro ----------
+const TG={AK:[0,0],ME:[11,0],VT:[10,1],NH:[11,1],WA:[1,2],ID:[2,2],MT:[3,2],ND:[4,2],MN:[5,2],IL:[6,2],WI:[7,2],MI:[8,2],NY:[9,2],RI:[10,2],MA:[11,2],OR:[1,3],NV:[2,3],WY:[3,3],SD:[4,3],IA:[5,3],IN:[6,3],OH:[7,3],PA:[8,3],NJ:[9,3],CT:[10,3],CA:[1,4],UT:[2,4],CO:[3,4],NE:[4,4],MO:[5,4],KY:[6,4],WV:[7,4],VA:[8,4],MD:[9,4],DE:[10,4],AZ:[2,5],NM:[3,5],KS:[4,5],AR:[5,5],TN:[6,5],NC:[7,5],SC:[8,5],DC:[9,5],OK:[4,6],LA:[5,6],MS:[6,6],AL:[7,6],GA:[8,6],HI:[0,7],TX:[4,7],FL:[9,7]};
+const TS=42,TGp=4,TX0=230,TY0=396;
+const SEQ=['#2a2a27','#4a3d29','#73562b','#a8742e','#e0993c','#f6c27a'].map(h=>H2A(h,1));
+const seqC=x=>{x=cl(x)*(SEQ.length-1);const i=Math.min(SEQ.length-2,Math.floor(x));return css(mix(SEQ[i],SEQ[i+1],x-i))};
+const mTiles=Object.keys(TG).map(k=>{const [c,r]=TG[k];const e=D(LY,'',k,`width:${TS}px;height:${TS}px;border-radius:4px;font-family:PlexMono;font-size:13px;font-weight:500;color:rgba(232,234,237,.85);display:flex;align-items:center;justify-content:center`);return{k,c,r,e,x:TX0+c*(TS+TGp),y:TY0+r*(TS+TGp)}});
+const mYear=D(LY,'lbl','','color:#c4c8ce');
+const SP=[['UNRATE','US unemployment rate',v=>v.toFixed(1)+'%'],['USSTHPI','US house prices · FHFA index',v=>v.toFixed(0)],['GS10','10-year Treasury yield',v=>v.toFixed(2)+'%']];
+const spP=SP.map((s,i)=>{const y=380+i*136;const box=D(LY,'panel',`<div class="lbl" style="position:absolute;left:20px;top:14px;color:#c4c8ce">${s[1]}</div><div class="sv" style="position:absolute;right:20px;top:10px;font-family:PlexMono;font-weight:500;font-size:26px;color:#f2a541"></div>`);
+ const ar=MAC.nat[s[0]],mn=Math.min(...ar),mx=Math.max(...ar);const pts=ar.map((v,j)=>[880+790*j/(ar.length-1),y+108-(v-mn)/(mx-mn)*58]);
+ return{y,box,sv:box.querySelector('.sv'),pts,ar,fmt:s[2],line:N('path',{stroke:C.amber,'stroke-width':2.5,fill:'none','stroke-linejoin':'round'},SV2),dot:N('circle',{r:5,fill:C.amber},SV2)}});
+const ival=(ar,yf)=>{const x=cl(yf-1985,0,ar.length-1);const i=Math.min(ar.length-2,Math.floor(x));return L(ar[i],ar[i+1],x-i)};
+
+let LW=0,LH=0;
+function arrowDraw(line,head,x1,y1,x2,y2,f,o){const x=L(x1,x2,f),y=L(y1,y2,f);A(line,{d:`M${x1} ${y1} L${x} ${y}`,opacity:o});const ang=Math.atan2(y2-y1,x2-x1),s=13;const c=Math.cos(ang),sn=Math.sin(ang);
+ A(head,{d:`M${x+c*2} ${y+sn*2} L${x-c*s-sn*s*.6} ${y-sn*s+c*s*.6} L${x-c*s+sn*s*.6} ${y-sn*s-c*s*.6} Z`,opacity:f>0.02?o:0})}
+const fmt=n=>'$'+Math.round(n).toLocaleString('en-US')+'m';
+
+function render(t,tc){if(tc===undefined)tc=t;const T0=t;
+ // camera & background
+ const cs=1.012+0.008*Math.sin(tc*2*Math.PI/23),cx=6*Math.sin(tc*2*Math.PI/31),cy=4*Math.sin(tc*2*Math.PI/27);
+ T(ST,`translate(${cx}px,${cy}px) scale(${cs})`);
+ const bg=document.getElementById('bg');bg.style.opacity=eo(p(t,0,1.4));bg.style.transform=`translate(${(tc*7)%40}px,${(tc*3.5)%40}px)`;
+
+ // ---- logo -> header ----
+ const m0=eio(p(t,3.2,4.3));const sc=L(1,0.2,m0);
+ const lx=L(960-LW/2,60,m0),ly=L(420-LH/2,34,m0);
+ T(logo,`translate(${lx}px,${ly}px) scale(${sc})`);
+ logoChars.forEach((s,i)=>{const c=eo(p(t,0.25+i*0.08,1.0+i*0.08));s.style.transform=`translateY(${(1-c)*50}px)`;s.style.opacity=c});
+ R(tagline,160,420+LH/2+34);O(tagline,fio(t,1.1,1.9,3.0,3.5));T(tagline,`translateY(${(1-eo(p(t,1.1,1.9)))*16}px)`);
+ const hx=60+LW*0.2+22;R(hdrDiv,hx,36);O(hdrDiv,p(t,3.9,4.4));
+ chapters.forEach((c,i)=>{const s=c[0],e=i<chapters.length-1?chapters[i+1][0]:999;R(chapEls[i],hx+22,40);const o=Math.min(eo(p(t,s+0.2,s+0.7)),1-p(t,e-0.1,e+0.3));O(chapEls[i],o);T(chapEls[i],`translateX(${(1-eo(p(t,s+0.2,s+0.7)))*-14}px)`)});
+ O(illus,fio(t,4.4,5.0,72.0,72.6));
+
+ // ---- subtitles ----
+ SUBS.forEach((s,i)=>{const [a,b]=s;const ein=eo(p(t,a,a+0.4)),out=p(t,b-0.28,b);const o=Math.min(ein,1-out);O(subEls[i],o);T(subEls[i],`translateY(${(1-ein)*16-out*10}px)`)});
+
+ // ======== SCENE 1-2 ========
+ const fadeA=1-p(t,31.4,32.0); // scene 2 elements out
+ // pool
+ const gp=eo(p(t,4.3,5.6)),hP=520*gp;
+ R(pool,240,760-hP,320,hP);O(pool,Math.min(p(t,4.2,4.5),fadeA));
+ const pv=t<18.8?1000*gp:L(1000,950,eio(p(t,18.8,19.6)));poolVal.textContent=fmt(pv);
+ R(poolVal,240,760-hP-104);O(poolVal,Math.min(p(t,4.3,4.7),fadeA));
+ R(poolLbl,240,760-hP-40);O(poolLbl,Math.min(p(t,4.3,4.7),1-p(t,18.6,19.0)));
+ R(poolLbl2,240,760-hP-40);O(poolLbl2,Math.min(p(t,18.8,19.2),fadeA));
+ // RWA & capital blocks, morph into tiles
+ const m1=eio(p(t,16.0,17.4));
+ const gr=eo(p(t,8.4,9.4)),hR=260*gr;
+ const Rx=L(800,1380,m1),Ry=L(760-hR,240,m1),Rw=L(320,380,m1),Rh=L(hR,150,m1);
+ R(rwa,Rx,Ry,Rw,Rh);O(rwa,Math.min(p(t,8.3,8.6),fadeA));
+ rwa.style.background=css(mix(H2A(C.gray,.14),H2A(C.panel,1),m1));rwa.style.border=`2px solid ${css(mix(H2A(C.gray,.8),H2A(C.line,1),m1))}`;
+ const rv=t<20?500*gr:L(500,200,eio(p(t,24.6,26.0)));rwaVal.textContent=fmt(rv);
+ rwaVal.style.color=t>24.6&&t<27.5?C.amber:C.head;
+ const mf=m1<0.5?1-p(m1,0,0.4):p(m1,0.6,1),ins=m1>=0.5;R(rwaLbl,ins?Rx+24:800,ins?Ry+22:760-hR-40);O(rwaLbl,Math.min(p(t,8.4,8.8),fadeA,mf));
+ R(rwaVal,ins?Rx+24:800,ins?Ry+60:760-hR-104);O(rwaVal,Math.min(p(t,8.4,8.8),fadeA,mf));
+ const gc=eo(p(t,12.4,13.2)),hC=70*gc;
+ const Cx=L(1360,1380,m1),Cy=L(760-hC,420,m1),Cw=L(320,380,m1),Ch=L(hC,150,m1);
+ R(cap,Cx,Cy,Cw,Ch);O(cap,Math.min(p(t,12.35,12.6),fadeA));
+ cap.style.background=css(mix(H2A(C.amber,.16),H2A(C.panel,1),m1));cap.style.border=`2px solid ${css(mix(H2A(C.amber,.85),H2A(C.line,1),m1))}`;
+ const cv=t<20?50*gc:L(50,20,eio(p(t,25.4,26.8)));capVal.textContent='≈ '+fmt(cv);
+ capVal.style.color=t>25.4&&t<28?C.amber:C.head;
+ R(capLbl,ins?Cx+24:1360,ins?Cy+22:760-hC-40);O(capLbl,Math.min(p(t,12.4,12.8),fadeA,mf));
+ R(capVal,ins?Cx+24:1360,ins?Cy+60:760-hC-104);O(capVal,Math.min(p(t,12.4,12.8),fadeA,mf));
+ const lk=bk(p(t,13.0,13.5));R(lock,ins?Cx+Cw-74:1360+capVal.offsetWidth+22,ins?Cy+48:760-hC-104+2);T(lock,`scale(${lk})`);O(lock,Math.min(lk,fadeA,mf));
+ const op=eio(p(t,26.5,27.0));lockSh.setAttribute('transform',`translate(${op*10} ${-op*9}) rotate(${op*28} 33 24)`);
+ // arrows S1
+ const arO=1-p(t,15.6,16.2);
+ arrowDraw(ar1,ah1,578,620,786,620,eio(p(t,8.0,8.6)),arO);R(arL1,682,640);T(arL1,'translateX(-50%)');O(arL1,Math.min(p(t,8.3,8.7),arO));
+ arrowDraw(ar2,ah2,1136,725,1346,725,eio(p(t,12.0,12.6)),arO);R(arL2,1241,745);T(arL2,'translateX(-50%)');O(arL2,Math.min(p(t,12.3,12.7),arO));
+ // cut + tranche
+ const cw=eio(p(t,17.8,18.5));R(cut,240,689,320*cw,3);O(cut,Math.min(p(t,17.8,17.9),1-p(t,18.7,19.2)));
+ const mv=eio(p(t,20.6,22.0)),m3=eio(p(t,59.8,61.0));
+ let tx,ty,tw=320,th=70,to;
+ if(t<40){tx=L(240,880,mv);ty=L(690,660,mv)-70*Math.sin(Math.PI*mv);to=Math.min(p(t,18.3,18.9),1-p(t,31.4,32.0));}
+ else{tx=L(760,510,m3);ty=L(470,320,m3)+(1-eo(p(t,45.0,45.7)))*14;tw=L(400,900,m3);th=L(70,110,m3);to=Math.min(eo(p(t,45.0,45.7)),1-p(t,72.1,72.7));}
+ R(tr,tx,ty,tw,th);O(tr,to);trl.style.fontSize=L(17,28,m3)+'px';
+ R(ghost,240,690,320,70);O(ghost,Math.min(p(t,20.8,21.4),fadeA));
+ // investor
+ const ic=eo(p(t,19.6,20.4)),io=Math.min(ic,fadeA);
+ R(inv,860+(1-ic)*50,430,360,330);O(inv,io);R(invIcon,1000+(1-ic)*50,462);O(invIcon,io);R(invLbl,1040+(1-ic)*50,560);T(invLbl,'translateX(-50%)');O(invLbl,io);
+ R(slot,880+(1-ic)*50,660,320,70);O(slot,Math.min(io,1-p(t,21.6,22.0)));
+ // tiles extras
+ const db=bk(p(t,25.0,25.5));R(delta,1380+380-24,240+66);T(delta,`translateX(-100%) scale(${db})`);O(delta,Math.min(db,fadeA));delta.style.transformOrigin='100% 50%';
+ const bb=bk(p(t,26.9,27.4)),bm=eio(p(t,31.6,32.6));R(badge,L(1380,340,bm),L(600,292,bm),380,56);T(badge,`scale(${bb*L(1,0.8,bm)})`);O(badge,Math.min(bb,1-p(t,44.1,44.7)));
+ // coupon stream
+ const cpo=Math.min(eo(p(t,28.6,29.2)),fadeA);A(cpPath,{opacity:cpo});R(cpLbl,810,232);T(cpLbl,'translateX(-50%)');O(cpLbl,cpo);
+ cpDots.forEach((d,i)=>{const u=((tc*0.42+i/9)%1+1)%1;const x=(1-u)*(1-u)*560+2*(1-u)*u*820+u*u*1040,y=(1-u)*(1-u)*300+2*(1-u)*u*200+u*u*430;A(d,{cx:x,cy:y,opacity:cpo*Math.sin(Math.PI*u)})});
+
+
+ // ======== W: why banks do it (31.4-44.4) ========
+ {const wo=1-p(t,44.1,44.7);
+  R(wTitle,230,150);O(wTitle,Math.min(p(t,31.9,32.4),wo));A(wBase,{opacity:Math.min(p(t,32.0,32.5),wo)});
+  const g=[eo(p(t,32.6,33.5)),eo(p(t,36.6,37.4)),eo(p(t,38.2,39.0)),bk(p(t,40.6,41.3))];
+  const geo=[[640-270*g[0],270*g[0]],[370-112.5*g[1],112.5*g[1]],[257,225*g[2]],[640-158*g[3],158*g[3]]];
+  WB.forEach((b,i)=>{R(wBars[i],b[0],geo[i][0],220,Math.max(0,geo[i][1]));O(wBars[i],Math.min(g[i]>0?1:0,wo));
+   const lo=eo(p(t,[32.6,36.6,38.2,40.6][i]+0.2,[32.6,36.6,38.2,40.6][i]+0.7));R(wLab[i],b[0]+110-170,660+(1-lo)*10);O(wLab[i],Math.min(lo,wo))});
+  const cn=[[640,370,760,370,37.4],[980,257,1100,257,39.0],[1320,482,1440,482,41.3]];
+  cn.forEach((c,i)=>{const f=eio(p(t,c[4],c[4]+0.4));A(wCon[i],{d:`M${c[0]} ${c[1]} L${L(c[0],c[2],f)} ${c[3]}`,opacity:Math.min(f>0?1:0,wo)})});
+  const qe=bk(p(t,41.6,42.1));R(wEq,1550,392);T(wEq,`translateX(-50%) scale(${qe})`);O(wEq,Math.min(qe,wo));}
+
+ // ======== N: investor's seat (44.4-59.6) ========
+ {const no=1-p(t,59.2,59.9);
+  const ce=eo(p(t,44.6,45.6));
+  R(nBank,L(-400,200,ce),360,360,300);O(nBank,Math.min(p(t,44.6,44.8),no));
+  R(nInv,L(1960,1360,ce),360,360,300);O(nInv,Math.min(p(t,44.6,44.8),no));
+  const yg=eo(p(t,46.0,46.6));nInv.style.borderColor=css(mix(H2A(C.line,1),H2A(C.amber,1),yg));nInv.style.boxShadow=`0 0 ${36*yg}px rgba(242,165,65,${0.25*yg})`;
+  const yb=bk(p(t,46.0,46.5));R(nYou,1540,338);T(nYou,`translate(-50%,-50%) scale(${yb})`);O(nYou,Math.min(yb,no));
+  const te=eo(p(t,48.2,48.8));R(nTerm,660,140+(1-te)*12,600,130);O(nTerm,Math.min(te,no));
+  const ty_=p(t,49.0,49.6);const txt='N/A'.slice(0,Math.ceil(ty_*3));const cur=(Math.floor(t*2.4)%2==0&&t<50.6)?'▌':'';nTV.innerHTML=txt+'<span style="color:#f2a541">'+cur+'</span>';
+  const sk=eio(p(t,50.6,51.0));R(nStrike,676,220,140*sk,4);O(nStrike,Math.min(sk>0?1:0,no));
+  const nm=bk(p(t,50.9,51.3));R(nNoMk,1238,196);T(nNoMk,`translateX(-100%) scale(${nm})`);nNoMk.style.transformOrigin='100% 50%';O(nNoMk,Math.min(nm,no));
+  nCh.forEach((c,i)=>{const e=bk(p(t,51.3+i*0.3,51.7+i*0.3));R(c,[760,960,1160][i]-100,566);T(c,`scale(${e})`);O(c,Math.min(e,1-p(t,52.6,53.0)))});
+  A(nLine,{opacity:Math.min(eo(p(t,52.8,53.2)),no)});
+  OFF.forEach((o,i)=>{const s=o[2],e=eio(p(t,s,s+0.6));const x0=o[0]=='bank'?566:1224,x1=o[0]=='bank'?820:970;const nxt=i<OFF.length-1?OFF[i+1][2]+0.5:59.2;
+   R(nOff[i],L(x0,x1,e),583);O(nOff[i],Math.min(eo(p(t,s,s+0.25)),1-p(t,nxt,nxt+0.4),no))});}
+
+ // ======== M: macro (77.8-84.5) ========
+ {const yf=1985+40*p(t,79.2,83.0);const mo=1-p(t,83.9,84.5);
+  mTiles.forEach(T_=>{const d=78.2+(T_.c+T_.r)*0.045;const e=bk(p(t,d,d+0.4));const v=ival(MAC.ur[T_.k],yf);
+   R(T_.e,T_.x,T_.y);T(T_.e,`scale(${e*L(1,0.3,p(t,83.9,84.5))})`);T_.e.style.background=seqC((v-3)/6.5);O(T_.e,Math.min(e,mo))});
+  mYear.innerHTML=`Unemployment by state&nbsp;&nbsp;<span style="color:#f2a541;font-size:22px">${Math.floor(yf)}</span>`;R(mYear,230,352);O(mYear,Math.min(p(t,78.4,78.9),mo));
+  spP.forEach((S_,i)=>{const e=eo(p(t,78.4+i*0.2,79.0+i*0.2));R(S_.box,860+(1-e)*30,S_.y,830,124);O(S_.box,Math.min(e,mo));
+   const k=(yf-1985);const kk=Math.floor(k);let pts=S_.pts.slice(0,kk+1);if(kk<40){const fr=k-kk;pts.push([L(S_.pts[kk][0],S_.pts[kk+1][0],fr),L(S_.pts[kk][1],S_.pts[kk+1][1],fr)])}
+   const vis=t>=79.2;A(S_.line,{d:pts.map((q,j)=>(j?'L':'M')+q[0].toFixed(1)+' '+q[1].toFixed(1)).join(' '),opacity:vis?mo:0});const lp=pts[pts.length-1];A(S_.dot,{cx:lp[0],cy:lp[1],opacity:vis?mo:0});
+   S_.sv.textContent=S_.fmt(ival(S_.ar,yf));});}
+
+ {const t=T0-26.2;
+ // ======== SCENE 3 ========
+ const s3out=1-p(t,46.0,46.6);
+ const qo=Math.min(eo(p(t,34.4,35.0)),s3out);R(qTxt,960,232);T(qTxt,'translate(-50%,-50%)');O(qTxt,qo);
+ const qs=1+0.06*Math.sin(t*5)+0.3*eio(p(t,39.0,39.6))*(1-p(t,41.0,41.6));T(qm,`scale(${qs})`);
+ const se=eio(p(t,35.0,35.8)),dim=L(1,0.3,eio(p(t,39.0,39.6))),sout=1-p(t,41.0,41.5);
+ [[calm,330],[cris,1030]].forEach(([s,x])=>{R(s.box,L(510,x,se),L(320,560,se),L(900,560,se),L(110,80,se));O(s.box,Math.min(p(t,34.95,35.1),dim,sout));R(s.l,x,522);O(s.l,Math.min(p(t,35.5,35.9),dim,sout))});
+ calm.f.style.width=(14*eo(p(t,36.0,37.0)))+'%';
+ const cf=ei(p(t,36.0,38.2));cris.f.style.width=(100*cf)+'%';cris.box.style.borderColor=cf>=1?C.red:C.amber;
+ const ck=bk(p(t,37.0,37.4));R(calmChk,330+560+16,583);T(calmChk,`scale(${ck})`);O(calmChk,Math.min(ck,dim,sout));
+ R(calmCap,330,662);O(calmCap,Math.min(p(t,37.2,37.6),dim,sout));R(crisCap,1030,662);O(crisCap,Math.min(p(t,38.4,38.8),dim,sout));
+ const wp=bk(p(t,38.2,38.6));R(wiped,1310,600);T(wiped,`translate(-50%,-50%) scale(${wp})`);O(wiped,Math.min(wp,dim,sout));
+ // chips
+ const cxs=[480,800,1120,1440];
+ const fly=eio(p(t,46.2,47.2));
+ chips.forEach((c,i)=>{const a=41.6+i*0.6+(i==3?0.2:0);const e=bk(p(t,a,a+0.45));let x=cxs[i]-135,y=590;
+   if(i==3){x=L(x,230,fly);y=L(y,160,fly);}
+   R(c,x,y);T(c,`scale(${i==3?L(e,0.6,fly):e})`);c.style.transformOrigin=i==3&&fly>0?'0 0':'50% 50%';
+   O(c,i==3?Math.min(e,1-p(t,46.8,47.3)):Math.min(e,s3out));
+   const lf=eio(p(t,a+0.15,a+0.6));const x0=cxs[i],y0=590,x1=960,y1=432;A(chipLines[i],{d:`M${x0} ${y0} L${L(x0,x1,lf)} ${L(y0,y1,lf)}`,opacity:Math.min(lf>0?1:0,s3out)})});
+
+ }
+ {const t=T0-32.2;
+ // ======== SCENE 4 ========
+ const mc=eio(p(T0,77.8,78.8));const X0=230,X1=1690,YT=L(230,175,mc),YB=L(640,305,mc);
+ const cO=Math.min(p(T0-26.2,46.8,47.4),1-p(t,55.9,56.5));
+ const n=LOSS.length;const xi=i=>X0+(X1-X0)*i/(n-1),yv=v=>YB-(v/3.2)*(YB-YT);
+ [0,1,2,3].forEach((v,i)=>{A(gGrid[i],{x1:X0,x2:X1,y1:yv(v),y2:yv(v),opacity:cO*(v==0?1:1-mc)});R(gYL[i],X0-76,yv(v)-11);O(gYL[i],cO*(1-mc))});
+ const d=p(T0-26.2,47.3,51.0),k=d*(n-1),kf=Math.floor(k);
+ let path='',pts=[];for(let i=0;i<=kf;i++)pts.push([xi(i),yv(LOSS[i])]);if(kf<n-1){const fr=k-kf;pts.push([L(xi(kf),xi(kf+1),fr),L(yv(LOSS[kf]),yv(LOSS[kf+1]),fr)])}
+ path=pts.map((q,i)=>(i?'L':'M')+q[0].toFixed(1)+' '+q[1].toFixed(1)).join(' ');
+ A(gLine,{d:path,opacity:cO});const last=pts[pts.length-1];
+ A(gArea,{d:path+` L${last[0]} ${YB} L${X0} ${YB} Z`,opacity:cO});
+ const ho=Math.min(cO,p(T0-26.2,47.3,47.5),1-p(T0-26.2,51.0,51.5));A(gHead,{cx:last[0],cy:last[1],opacity:ho});A(gGlow,{cx:last[0],cy:last[1],opacity:ho,r:18+4*Math.sin(t*9)});
+ years.forEach((y,i)=>{const idx=(y-1985)*4;R(gXL[i],xi(idx),YB+14);T(gXL[i],'translateX(-50%)');O(gXL[i],Math.min(cO,eo(p(k,idx-2,idx+6))))});
+ bands.forEach(B=>{const [a,b]=B.b;A(B.r,{x:xi(a),y:YT,width:xi(b)-xi(a),height:YB-YT,opacity:cO*eo(p(k,a,a+5))});R(B.l,xi(a)+8,YT+8);O(B.l,cO*eo(p(k,a,a+5))*(1-mc))});
+ R(gTitle,230,L(168,128,mc));O(gTitle,Math.min(p(T0-26.2,46.9,47.5),1-p(t,55.9,56.5)));
+ {let xr=1690;for(let i=tags.length-1;i>=0;i--){const g=tags[i];const e=eo(p(t,49.8+i*0.5,50.3+i*0.5));const w=g.offsetWidth;xr-=w;R(g,xr,L(150,110,mc));T(g,`translateY(${(1-e)*10}px)`);O(g,0);xr-=14}}
+ // dots -> model
+ const mO=1-p(t,55.9,56.5);
+ let act=0;
+ dots.forEach(D_=>{const f=p(t,D_.s,D_.s+0.85),ef=eio(f);const tx_=980,ty_=590,cx_=760,cy_=(D_.y+590)/2-40;
+  const x=(1-ef)*(1-ef)*D_.x+2*(1-ef)*ef*cx_+ef*ef*tx_,y=(1-ef)*(1-ef)*D_.y+2*(1-ef)*ef*cy_+ef*ef*ty_;
+  if(f>0.6&&f<1)act++;
+  A(D_.e,{cx:x,cy:y,r:L(6,3,ef),fill:css(mix(H2A(C.gray,1),H2A(C.amber,1),ef)),opacity:Math.min(eo(p(t,D_.fi,D_.fi+0.4)),1-p(f,0.85,1),mO)})});
+ const mb=eo(p(t,52.6,53.1));R(mbox,870,530,220,120);T(mbox,`scale(${L(.9,1,mb)})`);O(mbox,Math.min(mb,mO));
+ const glow=cl(act/8);mbox.style.borderColor=css(mix(H2A(C.line,1),H2A(C.amber,1),Math.max(glow,p(t,54.2,54.5)*(1-p(t,55.0,55.6)))));mbox.style.boxShadow=`0 0 ${40*glow}px rgba(242,165,65,${0.35*glow})`;
+ R(outHdr,1230,410);O(outHdr,Math.min(p(t,54.2,54.6),mO));
+ outRows.forEach((r,i)=>{const a=54.3+i*0.28;const y=475+i*62;const lf=eio(p(t,a,a+0.3));A(outLines[i],{d:`M1092 590 C1160 590 1160 ${y} ${L(1092,1220,lf)} ${y}`,opacity:Math.min(lf>0?1:0,mO)});
+  if(lf<1){const len=1}R(r,1230,y-17);O(r,Math.min(eo(p(t,a+0.2,a+0.5)),mO));
+  const v=r.querySelector('.v');const sc_=p(t,a+0.2,a+0.65);if(sc_<1&&sc_>0){const rr=rng((t*30)|0+i*97);v.textContent=(rr()*3).toFixed(2)+'%'}else v.textContent=outs[i][1]});
+ // deciles
+ const dO=1-p(t,61.8,62.3);const mpl=eio(p(t,61.8,62.7));
+ let landed=0;
+ fails.forEach(F=>{const s=57.0+F.order*0.04,f=p(t,s,s+0.75);if(f>=1)landed++;
+  const col=F.j%6,row=Math.floor(F.j/6);const cxp=360+F.c*124+15.5+col*17.2,cyp=650-12-row*14;
+  const x=L(F.sx,cxp,eio(f)),y=L(300,cyp,ei(f));A(F.e,{cx:x,cy:y,opacity:Math.min(eo(p(f,0,0.15)),1-p(t,61.8,62.2))})});
+ cells.forEach((c,i)=>{const e=eo(p(t,56.4+i*0.05,56.9+i*0.05));const x=L(360+i*124,160,mpl),y=L(540+(1-e)*30,400,mpl),w=L(116,330,mpl),h=L(110,100,mpl);
+  const red=i==9?cl(landed/42):0;A(c,{x,y,width:w,height:h,opacity:Math.min(e,1-p(mpl,0.5,1)),fill:css(mix(H2A(C.panel2,1),H2A(C.red,.22),red)),stroke:css(mix(H2A(C.line,1),H2A(C.red,1),red))})});
+ R(decT,360,488);O(decT,Math.min(p(t,56.5,57.0),dO));R(decLo,360,666);O(decLo,Math.min(p(t,56.6,57.1),dO));R(decHi,1592,666);T(decHi,'translateX(-100%)');O(decHi,Math.min(p(t,56.6,57.1),dO));
+ const c84=eo(p(t,59.0,60.2));big84.textContent=Math.round(84*c84)+'%';R(big84,1534,382);T(big84,`translateX(-50%) scale(${L(.85,1,bk(p(t,59.0,59.5)))})`);O(big84,Math.min(p(t,59.0,59.3),dO));
+ R(cap84,1534,490);T(cap84,'translateX(-50%)');O(cap84,Math.min(p(t,59.4,59.9),dO));
+
+ }
+ {const t=T0-32.2;
+ // ======== SCENE 5 ========
+ const s5o=1-p(t,70.2,70.8);
+ R(pill,160,400,330,100);O(pill,Math.min(eo(p(t,62.3,62.8)),s5o));
+ arrowDraw(a51,h51,496,450,582,450,eio(p(t,62.8,63.2)),s5o);
+ const sb=eo(p(t,62.9,63.4));R(sim,590,290,520,320);T(sim,`scale(${L(.96,1,sb)})`);O(sim,Math.min(sb,s5o));
+ simCnt.textContent=Math.round(50000*eio(p(t,63.0,65.2))).toLocaleString('en-US')+' scenarios';
+ paths.forEach(P_=>{const f=eio(p(t,P_.s,P_.s+1.2));const m=Math.max(1,Math.round(f*30));let dd='';for(let i=0;i<=m;i++){const x=622+456*i/30,y=588-P_.pts[i]*215;dd+=(i?'L':'M')+x.toFixed(1)+' '+y.toFixed(1)}
+  A(P_.e,{d:dd,stroke:P_.red?'rgba(224,82,82,.75)':'rgba(242,165,65,.42)',opacity:Math.min(f>0?1:0,s5o)})});
+ arrowDraw(a52,h52,1116,450,1194,450,eio(p(t,65.8,66.2)),s5o);
+ const hbO=eo(p(t,65.8,66.3));R(hist,1200,290,560,320);T(hist,`scale(${L(.96,1,hbO)})`);O(hist,Math.min(hbO,s5o));
+ bars.forEach((b,i)=>{const a=66.2+i*0.05+(b.red?0.4:0);const g=bk(p(t,a,a+0.5));const hh=200*b.h*g;const x=b.red?1713:1228+i*23;A(b.e,{x,y:588-hh,width:20,height:Math.max(0,hh),opacity:s5o})});
+ R(wipeL,1745,596);T(wipeL,'translateX(-100%)');O(wipeL,Math.min(p(t,67.3,67.7),s5o));
+ tiles.forEach((tl,i)=>{const e=eo(p(t,66.8+i*0.4,67.3+i*0.4));R(tl,590+i*395,650+(1-e)*20,380,120);O(tl,Math.min(e,s5o))});
+ R(goB,590+2*395+22,650+56);O(goB,Math.min(eo(p(t,67.8,68.2)),s5o));
+ const ph=(t-68.0)/0.36;let st,sy=1;
+ if(t<68.0){st=0}else if(t<69.8){st=Math.floor(ph+0.5)%2;sy=Math.abs(Math.cos(Math.PI*ph))}else{st=2;sy=Math.min(1,Math.abs(Math.cos(Math.PI*Math.min(ph,(69.8-68.0)/0.36+0.5))) + eo(p(t,69.8,70.0)))}
+ if(st==0){goB.textContent='GO';goB.style.background='rgba(76,195,138,.15)';goB.style.border='2px solid #4cc38a';goB.style.color='#4cc38a'}
+ else if(st==1){goB.textContent='NO-GO';goB.style.background='rgba(224,82,82,.15)';goB.style.border='2px solid #e05252';goB.style.color='#e05252'}
+ else{goB.textContent='GO / NO-GO';goB.style.background='rgba(242,165,65,.12)';goB.style.border='2px solid #f2a541';goB.style.color='#f2a541';goB.style.width='210px'}
+ if(st!=2)goB.style.width='190px';
+ T(goB,`scaleY(${Math.max(0.02,sy)})`);
+
+ }
+ {const t=T0-32.2;
+ // ======== SCENE 6 ========
+ const ce=eo(p(t,70.6,71.7));
+ R(cardA,L(-520,420,ce),290,460,340);R(cardB,L(1960,1040,ce),290,460,340);O(cardA,p(t,70.6,70.8));O(cardB,p(t,70.6,70.8));
+ [cardA,cardB].forEach(cd=>[...cd.querySelectorAll('.row')].forEach((r,i)=>{const e=eo(p(t,71.5+i*0.3,71.9+i*0.3));r.style.opacity=e;r.style.transform=`translateX(${(1-e)*-14}px)`}));
+ const vq=bk(p(t,72.3,72.8));R(vs,960,460);T(vs,`translate(-50%,-50%) scale(${vq*(1+0.05*Math.sin(t*4))})`);O(vs,vq);
+ const dw=eo(p(t,74.6,75.1));const by=8*Math.sin(t*2*Math.PI/1.3);
+ A(down,{transform:`translate(960 ${742+by})`,opacity:dw});A(down2,{transform:`translate(960 ${712+by*0.6})`,opacity:dw*0.7});
+ }
+}
+window.prepare=async()=>{dots.forEach((d,i)=>{if(i<mTiles.length){d.x=mTiles[i].x+TS/2;d.y=mTiles[i].y+TS/2}else{const j=i-mTiles.length,sp=spP[j%3],k=Math.round((Math.floor(j/3)+0.5)/13*40);d.x=sp.pts[k][0];d.y=sp.pts[k][1]}});await document.fonts.ready;LW=logo.offsetWidth;LH=logo.offsetHeight;render(0);return [LW,LH]};
+window.render=render;
+const WARP=__WARP__;
+function warp(tn){const K=WARP;if(tn<=K[0][0])return K[0][1];for(let i=1;i<K.length;i++){if(tn<=K[i][0]){const d=K[i][0]-K[i-1][0];return d<=1e-9?K[i][1]:K[i-1][1]+(K[i][1]-K[i-1][1])*(tn-K[i-1][0])/d}}return K[K.length-1][1]}
+window.renderN=tn=>render(warp(tn),tn);
+</script></body></html>

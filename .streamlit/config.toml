@@ -13,6 +13,7 @@ gatherUsageStats = false
 
 [server]
 runOnSave = false
+enableStaticServing = true       # page Welcome : app/static/ (video d'intro + image d'accueil) servi a app/static/...
 
 [theme]
 base = "dark"

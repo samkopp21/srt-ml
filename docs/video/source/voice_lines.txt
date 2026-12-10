@@ -1,0 +1,26 @@
+S.R.T. M.L. Forecasting US bank loan losses, to price S.R.T. first-loss tranches.
+A US bank holds one billion dollars of residential loans.
+Regulators weigh them by risk: five hundred million dollars of risk-weighted assets.
+It must lock about fifty million dollars of its own capital against them.
+Synthetic risk transfer: the bank keeps the loans...
+...but sells the first five percent of losses to an investor.
+Risk-weighted assets fall by three hundred million: about thirty million dollars of capital, freed.
+The investor earns a coupon for taking that risk.
+Why do banks do it? The freed capital is lent again, and earns new interest income.
+The bank no longer bears the first losses, but it now pays the coupon.
+Net: usually positive for the bank, and cheaper than raising new equity.
+This project takes the investor's seat.
+S.R.T. deals are private and tailor-made: there is no market price to look up.
+The coupon is negotiated with the bank, deal by deal.
+So the investor needs its own view of the risk.
+Low losses: the investor keeps the coupon. A crisis: the tranche is wiped out.
+So what coupon is fair?
+It depends on the bank, its loan mix, the economy... and ultimately, on future losses.
+Every US bank, every quarter since nineteen eighty-five: four decades of loan losses.
+Plus the economy, state by state: unemployment, house prices, interest rates.
+A machine learning model forecasts each bank's loan losses, one year ahead.
+Tested only on years it never saw: eighty-four percent of the bank failures of two thousand seven to two thousand eleven were in its riskiest ten percent, a year before.
+The forecast feeds a credit simulation of fifty thousand possible futures.
+Output: the fair coupon, the tail risk, and a go or no-go on the deal.
+Two banks offer you the same deal. Which one would you fund?
+Follow the case study below.

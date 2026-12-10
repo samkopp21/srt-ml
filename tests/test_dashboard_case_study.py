@@ -227,7 +227,7 @@ def test_own_compared_deals_are_kept():
     at = _open("case_show_3a")
     own = {"Deal": None, "Bank / CERT": "my deal"}
     at.session_state["compared_deals"] = [*at.session_state["compared_deals"], own]
-    at.switch_page("app_pages/0_Case_study.py").run()
+    at.switch_page("app_pages/0_Welcome.py").run()
     at.button(key="case_show_3b").click().run()
     _clean(at)
     rows = at.session_state["compared_deals"]

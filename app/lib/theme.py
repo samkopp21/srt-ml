@@ -238,6 +238,53 @@ a { color: var(--srt-amber); }
 .srt-guide-text { color: var(--srt-muted); font-size: 0.84rem; letter-spacing: 0.02em; }
 .srt-guide-text b { color: var(--srt-amber); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
   font-size: 0.76rem; }
+
+/* ---------- Welcome (landing tab, 10/12/2026): NOT dense. A readable page in one centred column of at most
+   1100 px: larger text, more vertical space, same colours and fonts. Every rule is scoped to the container
+   key "welcome" (lib/welcome.py), so the analysis tabs keep the dense layout. The style guide's "no shadow,
+   square corners" gives way here to the video's slightly rounded corners and discreet amber halo (Sam). ---------- */
+.st-key-welcome { max-width: 1100px; width: 100%%; margin: 0 auto; padding: 22px 0 48px 0; }
+.stApp .st-key-welcome, .stApp .st-key-welcome [data-testid="stVerticalBlock"] { gap: 22px !important; }
+.stApp .st-key-welcome [data-testid="stHorizontalBlock"] { gap: 32px !important; }
+.srt-welcome-intro { display: flex; flex-direction: column; gap: 14px; }
+.srt-welcome-invite { color: var(--srt-text); font-size: 1.22rem; line-height: 1.45; letter-spacing: 0.01em; }
+.srt-welcome-invite b { color: var(--srt-amber); font-weight: 600; }
+.srt-welcome-invite span { color: var(--srt-muted); }
+.srt-welcome-video { width: 100%%; aspect-ratio: 16 / 9; border-radius: 6px; overflow: hidden; background: #000;
+  box-shadow: 0 0 0 1px var(--srt-line), 0 22px 60px -22px color-mix(in srgb, var(--srt-amber) 55%%, transparent); }
+.srt-welcome-video video { display: block; width: 100%%; height: 100%%; object-fit: contain; background: #000; cursor: pointer; }
+.srt-welcome-case { margin-top: 34px; scroll-margin-top: calc(3rem + 64px); }
+.srt-welcome-kicker { color: var(--srt-amber); font-size: 0.8rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; }
+.srt-welcome-h { color: var(--srt-head); font-size: 2rem; font-weight: 600; line-height: 1.2; margin: 6px 0 8px 0; }
+.srt-welcome-lead { color: var(--srt-muted); font-size: 1.08rem; line-height: 1.55; }
+.st-key-welcome .srt-note { font-size: 1.1rem; line-height: 1.65; padding: 16px 22px; color: var(--srt-text); }
+.st-key-welcome .srt-note .srt-case-title { display: block; font-size: 1.3rem; margin: 0 0 6px 0; }
+.st-key-welcome .srt-tile { display: flex; flex-direction: column; padding: 14px 20px 16px 20px; }
+.st-key-welcome .srt-tile-head { display: contents; }
+.st-key-welcome .srt-tile-label { order: 0; font-size: 0.78rem; white-space: normal; }
+.st-key-welcome .srt-tile-value { order: 1; margin: 6px 0 6px 0; }
+.st-key-welcome .srt-tile.l .srt-tile-value { font-size: 2rem; }
+.st-key-welcome .srt-tile.m .srt-tile-value { font-size: 1.6rem; }
+.st-key-welcome .srt-tile-sub { order: 2; white-space: normal; overflow: visible; font-size: 0.92rem; line-height: 1.5; }
+.st-key-welcome [class*="st-key-case_step_"] { border-top: 1px solid var(--srt-line); padding-top: 24px; }
+.srt-wstep-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 12px 0; }
+.srt-wstep-title { color: var(--srt-head); font-size: 1.3rem; font-weight: 600; line-height: 1.3; }
+.srt-wstep-tab { font-family: var(--srt-mono); font-size: 0.76rem; color: var(--srt-muted); border: 1px solid var(--srt-line);
+  padding: 1px 8px; letter-spacing: 0.03em; white-space: nowrap; }
+.st-key-welcome .srt-step-row { grid-template-columns: 150px 1fr; column-gap: 20px; margin: 0 0 10px 0; }
+.st-key-welcome .srt-step-label { font-size: 0.74rem; padding-top: 5px; }
+.st-key-welcome .srt-step-text { font-size: 1.08rem; line-height: 1.62; }
+.st-key-welcome [data-testid^="stBaseButton"] { min-height: 42px !important; padding: 6px 14px !important; }
+.st-key-welcome [data-testid^="stBaseButton"] p { font-size: 0.98rem !important; }
+.st-key-welcome .srt-section { margin-top: 30px; }
+.st-key-welcome .srt-section span { font-size: 0.82rem; }
+.st-key-welcome .srt-conclusion { font-size: 1.4rem; line-height: 1.45; padding: 18px 24px; }
+.st-key-welcome [data-testid="stExpander"] summary { min-height: 46px !important; padding: 8px 16px !important; }
+.st-key-welcome [data-testid="stExpander"] summary p { font-size: 1.05rem !important; }
+.st-key-welcome [data-testid="stExpanderDetails"] { padding: 14px 20px 18px 20px !important; }
+.st-key-welcome [data-testid="stCaptionContainer"], .st-key-welcome [data-testid="stCaptionContainer"] p {
+  font-size: 0.92rem !important; line-height: 1.55 !important; }
+
 [data-testid="stBaseButton-tertiary"] { color: var(--srt-amber) !important; }
 [data-testid="stBaseButton-tertiary"]:hover { color: var(--srt-head) !important; }
 [data-testid="stBaseButton-tertiary"] * { color: inherit !important; }

@@ -153,7 +153,7 @@ def test_pricer_shows_the_reading_guide_after_pricing():
         pytest.skip("data/dashboard absent")
     at = AppTest.from_file(str(APP / "main.py"), default_timeout=120)
     at.run()
-    at.switch_page("app_pages/5_SRT_pricer.py").run()          # landing tab = case study since 8e
+    at.switch_page("app_pages/5_SRT_pricer.py").run()          # landing tab = Welcome (video + case study) since 10/12
     at.radio(key="loss_source").set_value("Manual losses").run()
     guide = pricer_page.HOW_TO_READ.strip()[:40]               # dense layout: in "About this view"
     assert not any(guide in m.value for m in at.markdown)

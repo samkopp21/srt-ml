@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "app"
 sys.path.insert(0, str(APP))
 
-PAGES = ["app_pages/0_Case_study.py", "app_pages/1_Overview.py", "app_pages/2_Bank_explorer.py",
+PAGES = ["app_pages/0_Welcome.py", "app_pages/1_Overview.py", "app_pages/2_Bank_explorer.py",
          "app_pages/3_Model_performance.py", "app_pages/4_Features.py", "app_pages/5_SRT_pricer.py",
          "app_pages/6_Data_and_method.py"]
 
@@ -128,7 +128,7 @@ def _pricer_app(*, manual=False, light=False):
         pytest.skip("data/dashboard absent : lancer scripts/build_dashboard_data.py")
     at = AppTest.from_file(str(APP / "main.py"), default_timeout=60)
     at.session_state["light_mode"] = light
-    at.run()                                   # landing tab: the guided case study (8e)
+    at.run()                                   # landing tab: Welcome (video + guided case study)
     at.switch_page("app_pages/5_SRT_pricer.py").run()
     _assert_clean(at)
     if manual:

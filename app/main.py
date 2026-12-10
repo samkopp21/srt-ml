@@ -5,8 +5,10 @@ Run from the project folder:
 (`uv run streamlit run app/main.py` also works where Windows Smart App Control does not block streamlit.exe)
 
 This file runs before every page: page config, theme (CSS of the current mode), top navigation,
-fixed header strip and permanent sidebar. The guided case study (brick 8e) is the landing tab; the
-tabs it opens show a small "Case study · step N of 6" strip under the header. Online (no data/raw, see lib/data.py) it reads the light
+fixed header strip and permanent sidebar. The Welcome tab is the landing tab (default page, served at /):
+a two-minute video introduction (app/static/, server.enableStaticServing in .streamlit/config.toml), then
+the guided case study (brick 8e); the tabs it opens show a small "Case study · step N of 6" strip under
+the header. Online (no data/raw, see lib/data.py) it reads the light
 copy of the data in deploy/ and the Update data button is disabled. Each tab is a file of app/app_pages/ (not "pages/": that name
 triggers Streamlit's legacy auto-discovery, which conflicts with st.navigation); shared code is in app/lib/.
 """
@@ -28,19 +30,22 @@ st.set_page_config(page_title="SRT·ML · Credit Risk Desk", page_icon=":materia
 
 from lib import case_study, components, data, sidebar, theme  # noqa: E402  (after set_page_config)
 
+# Tab order (decision 10/12/2026): Welcome first, the pricer right after the Overview. File names keep
+# their old numbers; url paths are unchanged except the landing tab (welcome).
 PAGES = [
-    st.Page("app_pages/0_Case_study.py", title="Case study", icon=":material/school:", url_path="case_study",
-            default=True, help="Guided five-minute tour: two banks, one deal, six steps that open the other tabs."),
+    st.Page("app_pages/0_Welcome.py", title="Welcome", icon=":material/play_circle:", url_path="welcome",
+            default=True, help="Start here: a two-minute video introduction, then a guided case study "
+                               "(two banks, one deal) whose buttons open the other tabs."),
     st.Page("app_pages/1_Overview.py", title="Overview", icon=":material/dashboard:", url_path="overview",
             help="Current and next-year loan losses by bank size, history since 1985, map, macro."),
+    st.Page("app_pages/5_SRT_pricer.py", title="SRT pricer", icon=":material/calculate:", url_path="srt_pricer",
+            help="Price a first-loss SRT tranche on a bank's loan pool: fair coupon, tail risk, GO / NO-GO."),
     st.Page("app_pages/2_Bank_explorer.py", title="Bank explorer", icon=":material/account_balance:",
             url_path="bank_explorer", help="Search a bank by name or FDIC CERT: profile, forecast, risk rank."),
     st.Page("app_pages/3_Model_performance.py", title="Model performance", icon=":material/query_stats:",
             url_path="model_performance", help="Out-of-sample forecasts vs realised losses, 2000-2026."),
     st.Page("app_pages/4_Features.py", title="Features", icon=":material/tune:", url_path="features",
             help="What drives the forecasts: SHAP importance, effects, catalogue of the 52 variables."),
-    st.Page("app_pages/5_SRT_pricer.py", title="SRT pricer", icon=":material/calculate:", url_path="srt_pricer",
-            help="Price a first-loss SRT tranche on a bank's loan pool: fair coupon, tail risk, GO / NO-GO."),
     st.Page("app_pages/6_Data_and_method.py", title="Data and method", icon=":material/menu_book:",
             url_path="data_method", help="Sources, cleaning funnel, panel vs Fed check, model limits."),
 ]

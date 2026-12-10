@@ -25,3 +25,5 @@ outputs/
 *.joblib
 data/dashboard/*
 !data/dashboard/.gitkeep
+# videos de travail (86 Mo) ; la version publiee est app/static/intro.mp4, les sources restent versionnees
+docs/video/*.mp4
