@@ -131,15 +131,20 @@ def _app(light=False):
     return app
 
 
+def _history_chart(at):
+    """The loss-history chart, found by its key (dense layout: it is no longer the last chart)."""
+    return next(c for c in at.get("plotly_chart") if c.proto.id.endswith("explorer_history"))
+
+
 @pytest.mark.parametrize("light", [False, True])
 def test_explorer_filters_and_on_demand_shap(light):
     at = _app(light)
     assert at.selectbox(key="explorer_cert").value == 628
     assert "explorer_explanation_request" not in at.session_state
-    first_spec = at.get("plotly_chart")[-1].proto.spec
+    first_spec = _history_chart(at).proto.spec
     at.selectbox(key="explorer_history_start_628").set_value(2020).run()
     assert not at.exception
-    assert first_spec != at.get("plotly_chart")[-1].proto.spec
+    assert first_spec != _history_chart(at).proto.spec
     at.text_input(key="explorer_query").set_value("21074").run()
     assert not at.exception
     assert at.selectbox(key="explorer_cert").value == 21074

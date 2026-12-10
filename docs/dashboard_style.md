@@ -27,3 +27,15 @@ Exigence : graphiques TRÈS beaux, lisibles et en couleurs ; interface qui resse
 - Carte par État du siège : médiane des prévisions des banques par défaut ; moyenne pondérée par les encours en option. Afficher la statistique choisie dans le graphique.
 - Prévision agrégée des tuiles : moyenne des prévisions retenues, pondérée par les prêts bruts (LNLSGR) au dernier call report, pour les banques du domaine avec prêts positifs et prévision disponible. Définition partagée avec la page Data and method.
 - Verdict sans coupon proposé : « Fair coupon only » ; sinon « GO » ou « NO-GO » avec marge en pb.
+
+## Densité (demande Sam du 10/12/2026, branche dashboard-dense ; rapport docs/dashboard_dense.md)
+Style terminal DENSE : l'essentiel visible à l'ouverture d'un onglet en 1920 x 1080 à 100 % (graphiques principaux sans défiler), les explications à un clic. Ne jamais supprimer une information : la réduire, la regrouper ou la replier.
+- Pas de grand titre ni de phrase de présentation en haut des pages : le nom de l'onglet est dans le bandeau fixe (components.header_strip), sa description dans une bulle (?) à côté (components.PAGE_HELP).
+- Un seul menu « About this view » par page, dans le bandeau à droite du nom de l'onglet (`with components.about():`, `components.about_section(titre)`) : notes de méthode, lignes de couverture, définitions, guides de lecture, limites. Bulles help= sur les saisies.
+- Restent visibles seulement les avertissements qui changent une décision (garde-fous du pricer, décile le plus risqué, banque hors domaine, données périmées), en version courte d'une ligne et détail replié (pricer : « Guardrails (n) » + « Guardrail details »).
+- Marges et espaces divisés par deux (theme.py, bloc « density ») ; titres de section petits (0,7 rem, majuscules) et collés à leur contenu ; libellés de saisie 0,68 rem ; champs de 30 px.
+- Tuiles KPI en bandeau compact : libellé et sous-libellé sur UNE ligne (sous-libellé coupé avec « … », texte complet au survol), valeur dessous ; hauteur ~55 px.
+- Sélecteurs sur une ligne au-dessus de leur graphique, libellé replié (label_visibility="collapsed") quand le titre de section suffit ; graphiques côte à côte dès que la largeur le permet (hauteur 300-360 px).
+- Lignes d'information secondaires (pool, rendement exigé, temps de calcul, nombre de lignes) : components.info_line, petite police mono, une ligne.
+- Contenu de page dans UN emplacement (main.py : components.page_slot) vidé à chaque changement d'onglet : rien d'un onglet précédent ne peut rester affiché en bas (bug de la tuile fantôme).
+- Contrôle : `uv run --with playwright python scripts/capture_dashboard_dense.py --port 8519 --prefix dense_after --fold --ghost` (captures sombre / clair, bas des graphiques < 1080 px, tuile fantôme).

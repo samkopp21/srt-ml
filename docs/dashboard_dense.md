@@ -1,0 +1,23 @@
+# Dashboard dense (10/12/2026, branche dashboard-dense)
+
+Objectif : style terminal, l'essentiel visible à l'ouverture en 1920 x 1080 (100 %), les explications à un clic. Rien n'est supprimé : réduit, regroupé ou replié. Aucun module des briques 2 à 6 modifié. Captures avant : docs/figures/dense_before_*_dark.png ; après : dense_after_*_{dark,light}.png (`scripts/capture_dashboard_dense.py`).
+
+**Toutes les pages.** Grand titre et phrase de présentation retirés : le nom de l'onglet reste dans le bandeau fixe (collé sous la navigation), la phrase devient une bulle (?) à côté. Un menu « About this view » par page, dans le bandeau : notes de méthode, couverture, définitions, guides de lecture. Marges, espaces et titres de section divisés par deux ; tuiles KPI en bandeau compact (libellé + sous-libellé sur une ligne, texte complet au survol) ; graphiques de 300-360 px côte à côte ; sélecteurs sur une ligne au-dessus de leur graphique.
+
+**Overview.** Avant : seul le graphique des cycles visible (en partie). Après : 4 tuiles (dont la fenêtre de prévision) ; cycles 2/3 + Macro context 1/3 ; carte + historique macro côte à côte : les 4 graphiques finissent à 910 px. Couverture, guide de l'agrégat et notes de carte dans About.
+
+**Bank explorer.** Recherche, case « latest-report banks only » et choix de banque sur une ligne ; bandeau de 6 tuiles ; historique et SHAP local côte à côte ; familles, bilan et portefeuille sur une ligne ; avertissements en une ligne (texte complet dans About) ; détail SHAP replié.
+
+**Model performance.** Trois sélecteurs + tuiles sur une ligne ; graphique principal + tableaux d'erreurs côte à côte ; erreurs par période + alerte précoce (ROC) côte à côte. Définitions, benchmarks et limites dans About (en mode cas pratique, l'alerte précoce reste en premier).
+
+**Features.** Sélecteurs (dont la variable du graphique d'association) sur une ligne avec le nombre de lignes / banques ; les deux graphiques SHAP juste dessous, côte à côte. Avertissement « associations, pas causalité », échantillon et guide de lecture dans About ; recherche, groupe et téléchargement du catalogue sur une ligne.
+
+**SRT pricer.** Saisies sur 2-3 colonnes (montant + États, 4 curseurs en 2 x 2, attachement / détachement / maturité, rendement / coupon), options avancées repliées et en 2 colonnes. Résultat : bloc coupon juste / proposé / décision / coupon de queue / coupon minimal en haut ; une ligne d'informations (pool, tranche, rendement exigé, temps de calcul) ; garde-fous en UNE ligne rouge + « Guardrail details » replié ; 9 tuiles de risque sur une ligne ; graphiques côte à côte (3 distributions, 3 sensibilités, copules | crises, courbe | flux) ; boutons de sauvegarde sur une ligne ; « How to read this pricing » dans About.
+
+**Data and method.** Sources | cible côte à côte ; entonnoir | contrôle panel / Fed côte à côte (corrélation et écart sur la ligne du sélecteur) ; limites visibles (elles changent une décision) | détails de méthode repliés ; « what the model does », couverture, unités, notes du contrôle dans About.
+
+**Case study.** Mise en situation (titre « Which deal would you do? » en gras dans l'encadré) et 3 tuiles côte à côte, détails du deal sur une ligne : les 6 étapes, la conclusion et « Go further » tiennent dans un seul écran.
+
+**Bug de la tuile fantôme.** Cause (lecture du code de Streamlit 1.67) : au changement d'onglet, les éléments de l'onglet précédent ne sont retirés qu'à la fin RÉUSSIE du script du nouvel onglet (« stale » et éléments « retained ») ; ce qui dépasse la longueur du nouvel onglet reste affiché en bas pendant tout le calcul, ou plus longtemps si le calcul est interrompu. Correction : le contenu de chaque onglet est dessiné dans un seul emplacement (components.page_slot), VIDÉ (st.empty) au changement d'onglet ; une relance du même onglet garde le conteneur (pas de clignotement). Tests : tests/test_dashboard_dense.py (6 tests : emplacement vidé seulement au changement d'onglet, même structure sur tous les onglets, tuile seulement dans Bank explorer, pas de titre, About, garde-fous). Contrôle navigateur (`--ghost`, échantillons pendant le calcul) : 0 tuile hors Bank explorer. Limite : le fantôme n'a pas été reproduit sur ce PC, même sur l'ancien code avec un onglet ralenti de 5 s ; la correction vaut par construction.
+
+**Vérifications.** pytest 374/374 (25 min, PC chargé), puis tests du dashboard 112/112 sur la version finale ; captures sombre et clair sans erreur ni débordement ; bas du dernier graphique visible : Overview 910, Bank explorer 827, Model performance 886, Features 586, SRT pricer 717, Data and method 603 px (< 1080).

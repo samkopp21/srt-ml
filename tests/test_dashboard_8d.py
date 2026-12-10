@@ -26,7 +26,7 @@ APP = ROOT / "app"
 sys.path.insert(0, str(APP))
 
 from lib import charts as C  # noqa: E402
-from lib import data, pricing, sidebar, update  # noqa: E402
+from lib import data, pricer_page, pricing, sidebar, update  # noqa: E402
 
 WIDGETS = {"selectbox", "radio", "slider", "select_slider", "checkbox", "toggle", "text_input", "number_input",
            "multiselect", "segmented_control", "button", "download_button"}
@@ -155,10 +155,12 @@ def test_pricer_shows_the_reading_guide_after_pricing():
     at.run()
     at.switch_page("app_pages/5_SRT_pricer.py").run()          # landing tab = case study since 8e
     at.radio(key="loss_source").set_value("Manual losses").run()
-    assert "How to read this pricing" not in [e.label for e in at.expander]
+    guide = pricer_page.HOW_TO_READ.strip()[:40]               # dense layout: in "About this view"
+    assert not any(guide in m.value for m in at.markdown)
     at.button(key="price_deal").click().run()
     assert not at.exception, [e.message for e in at.exception]
-    assert "How to read this pricing" in [e.label for e in at.expander]
+    assert any(guide in m.value for m in at.markdown)
+    assert "How to read this pricing" in " ".join(str(h.proto) for h in at.get("html"))
     helps = {w.label: w.help for w in at.number_input}
     assert "risk premium" in helps["Required annual yield (%)"]
 

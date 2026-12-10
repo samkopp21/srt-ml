@@ -48,9 +48,16 @@ PAGES = [
 page = st.navigation(PAGES, position="top")
 theme.inject()
 sidebar.render()
+# Fixed top-level layout: strip (tab name, (?) help, "About this view"), notices, page slot. The slot is
+# always the third block and is emptied when the tab changes (components.page_slot: ghost-tile fix).
 components.header_strip(page.title)
-case_study.banner(page.title)          # "Case study · step N of 6" on a tab opened from the case study
-if data.snapshots_stale():
-    st.warning("Prepared dashboard data predate a source change. Rebuild the dashboard snapshots before "
-               "comparing these views with current production forecasts.")
-page.run()
+with st.container(key="srt_notices"):
+    case_study.banner(page.title)      # "Case study · step N of 6" on a tab opened from the case study
+    if data.snapshots_stale():
+        st.warning("Prepared dashboard data predate a source change. Rebuild the dashboard snapshots before "
+                   "comparing these views with current production forecasts.")
+try:
+    with components.page_slot(page.url_path):
+        page.run()
+finally:
+    components.end_of_run()

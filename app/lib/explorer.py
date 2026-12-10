@@ -220,72 +220,105 @@ def _fmt(value, digits=2, suffix=""):
     return "Unavailable" if value is None or pd.isna(value) else f"{value:,.{digits}f}{suffix}"
 
 
-def _render_explanation(cert: int, p: dict) -> None:
-    from lib import case_study
-    with st.expander("Explain this production forecast · local SHAP", expanded=case_study.focus("Bank explorer")):
-        st.caption("Computed only on request, from the saved production trees and this bank's report. "
-                   "SHAP explains raw LightGBM. The hybrid adjustment is a separate step.")
-        target = st.selectbox("Forecast to explain", ["total", *FAMILIES], key="explorer_shap_target",
-                              format_func=lambda k: "Total loans" if k == "total" else LABELS[k],
-                              help="Which production model to explain: the total-loan forecast or one of the "
-                                   "four loan-family forecasts.")
-        token = (cert, p["quarter"], target, pricing.fingerprint())
-        if st.button("Load local SHAP explanation", key="explorer_explain",
-                     help="Computes, for this bank only, how much each input pushed the raw LightGBM forecast "
-                          "up or down from the model's average. Takes a few seconds the first time."):
-            st.session_state["explorer_explanation_request"] = token
-        if st.session_state.get("explorer_explanation_request") != token:
-            return
-        try:
-            explanation = local_explanation(cert, p["quarter"], target)
-            bridge = explanation_bridge(explanation, p, target)
-        except (FileNotFoundError, ValueError) as exc:
-            st.warning(str(exc))
-            return
-        contributions = explanation["contributions"].copy()
-        contributions["label"] = contributions["feature"].map(feature_label)
-        ranked = contributions.loc[contributions["contribution"].abs().sort_values(ascending=False).index]
-        plotted = pd.concat([ranked.head(10), pd.DataFrame({"label": ["All remaining features"],
-                            "contribution": [ranked.iloc[10:]["contribution"].sum()]})], ignore_index=True)
-        fig = C.bar_chart(plotted["label"].tolist(), plotted["contribution"].tolist(),
-                          title="Contributions to raw LightGBM",
-                          subtitle="Change from the TreeSHAP base · pp · amber raises the forecast loss, steel blue lowers it",
-                          unit="pp", decimals=3, orientation="h", colors=C.shap_colors(plotted["contribution"]),
-                          source=f"{explanation['model']} · one report · exact TreeSHAP", height=460)
-        fig.update_layout(margin={"l": 210})
-        low, high = min(0, plotted.contribution.min()), max(0, plotted.contribution.max())
-        pad = max(high - low, 0.01) * 0.15
-        fig.update_xaxes(title_text="Contribution to raw loss forecast (pp)", range=[low - pad, high + pad])
-        C.show(fig, key="explorer_shap")
-        components.html_table(bridge, {"Loss rate / change (pp)": "{:+.4f}"})
-        st.caption(f"Model {explanation['model']}; trained {data.fmt_date(explanation['trained_at'])}; "
-                   f"training report origins through {data.fmt_date(explanation['train_limit'])}. "
-                   "Contributions add to the raw forecast only. They are model associations, not causal effects.")
-        def input_label(value):
-            if str(value) in ("True", "False"):
-                return "Yes" if str(value) == "True" else "No"
-            try:
-                return f"{float(value):,.4g}"
-            except (TypeError, ValueError):
-                return str(value).replace("_", " ").title() if str(value) != "Missing" else "Missing"
+SHAP_NOTE = ("Computed only on request, from the saved production trees and this bank's report. "
+             "SHAP explains raw LightGBM. The hybrid adjustment is a separate step.")
 
-        ranked["value"] = ranked["value"].map(input_label)
-        ranked["Unit"] = ranked["feature"].map(lambda feature: FEATURE_DETAILS[feature][2])
-        components.html_table(ranked.rename(columns={"label": "Feature", "value": "Input value",
-                                                     "contribution": "SHAP (pp)"})[
-            ["Feature", "Input value", "Unit", "SHAP (pp)"]], {"Input value": "{}", "SHAP (pp)": "{:+.4f}"}, max_rows=60)
+
+def _input_label(value):
+    if str(value) in ("True", "False"):
+        return "Yes" if str(value) == "True" else "No"
+    try:
+        return f"{float(value):,.4g}"
+    except (TypeError, ValueError):
+        return str(value).replace("_", " ").title() if str(value) != "Missing" else "Missing"
+
+
+def _render_shap_panel(cert: int, p: dict):
+    """Local SHAP panel (dense layout: next to the loss history, right under the bank band). Returns
+    (explanation, bridge, ranked contributions) once loaded for the current target, else None."""
+    a, b, c = st.columns([1.2, 1.1, 1], vertical_alignment="bottom")
+    with a:
+        components.section("Local SHAP", "why this forecast")
+    target = b.selectbox("Forecast to explain", ["total", *FAMILIES], key="explorer_shap_target",
+                         format_func=lambda k: "Total loans" if k == "total" else LABELS[k],
+                         label_visibility="collapsed",
+                         help="Which production model to explain: the total-loan forecast or one of the "
+                              "four loan-family forecasts.")
+    token = (cert, p["quarter"], target, pricing.fingerprint())
+    if c.button("Load local SHAP", key="explorer_explain", width="stretch", icon=":material/insights:",
+                help="Computes, for this bank only, how much each input pushed the raw LightGBM forecast "
+                     "up or down from the model's average. Takes a few seconds the first time. " + SHAP_NOTE):
+        st.session_state["explorer_explanation_request"] = token
+    if st.session_state.get("explorer_explanation_request") != token:
+        components.note("Click <b>Load local SHAP</b> to see which inputs push this bank's forecast up (amber) or "
+                        "down (steel blue). " + html.escape(SHAP_NOTE))
+        return None
+    try:
+        explanation = local_explanation(cert, p["quarter"], target)
+        bridge = explanation_bridge(explanation, p, target)
+    except (FileNotFoundError, ValueError) as exc:
+        st.warning(str(exc))
+        return None
+    contributions = explanation["contributions"].copy()
+    contributions["label"] = contributions["feature"].map(feature_label)
+    ranked = contributions.loc[contributions["contribution"].abs().sort_values(ascending=False).index]
+    plotted = pd.concat([ranked.head(10), pd.DataFrame({"label": ["All remaining features"],
+                        "contribution": [ranked.iloc[10:]["contribution"].sum()]})], ignore_index=True)
+    fig = C.bar_chart(plotted["label"].tolist(), plotted["contribution"].tolist(),
+                      title="Contributions to raw LightGBM",
+                      subtitle="Change from the TreeSHAP base · pp · amber raises the forecast loss, steel blue lowers it",
+                      unit="pp", decimals=3, orientation="h", colors=C.shap_colors(plotted["contribution"]),
+                      source=f"{explanation['model']} · one report · exact TreeSHAP", height=330)
+    fig.update_layout(margin={"l": 190})
+    low, high = min(0, plotted.contribution.min()), max(0, plotted.contribution.max())
+    pad = max(high - low, 0.01) * 0.15
+    fig.update_xaxes(title_text="Contribution to raw loss forecast (pp)", range=[low - pad, high + pad])
+    C.show(fig, key="explorer_shap")
+    return explanation, bridge, ranked
+
+
+def _render_shap_details(loaded, expanded: bool) -> None:
+    """Bridge base -> raw -> retained and the full list of inputs, one click away."""
+    with st.expander("Explain this production forecast · SHAP details (bridge to the retained forecast, all inputs)",
+                     expanded=expanded and loaded is not None):
+        if loaded is None:
+            st.caption("Load the local SHAP explanation above to see the bridge from the TreeSHAP base value to the "
+                       "retained forecast and the contribution of every input.")
+            return
+        explanation, bridge, ranked = loaded
+        left, right = st.columns([1, 1.6])
+        with left:
+            components.html_table(bridge, {"Loss rate / change (pp)": "{:+.4f}"})
+            st.caption(f"Model {explanation['model']}; trained {data.fmt_date(explanation['trained_at'])}; "
+                       f"training report origins through {data.fmt_date(explanation['train_limit'])}. "
+                       "Contributions add to the raw forecast only. They are model associations, not causal effects.")
+        with right:
+            ranked = ranked.copy()
+            ranked["value"] = ranked["value"].map(_input_label)
+            ranked["Unit"] = ranked["feature"].map(lambda feature: FEATURE_DETAILS[feature][2])
+            components.html_table(ranked.rename(columns={"label": "Feature", "value": "Input value",
+                                                         "contribution": "SHAP (pp)"})[
+                ["Feature", "Input value", "Unit", "SHAP (pp)"]], {"Input value": "{}", "SHAP (pp)": "{:+.4f}"},
+                max_rows=60)
+
+
+def _short(text: str) -> str:
+    """First sentence of a warning (the full text is in About this view)."""
+    head = text.split(". ")[0]
+    return head if head.endswith(".") else head + "."
 
 
 def render() -> None:
-    components.page_head("Bank explorer", "Observed balance sheets, retained one-year forecasts and the drivers of risk.")
+    from lib import case_study
     if not components.require_data():
         return
-    left, right = st.columns([3, 1])
-    with left:
+    # ---------- one line: search, latest-report filter, bank ----------
+    s1, s2, s3 = st.columns([1.6, 0.95, 2.6], vertical_alignment="bottom")
+    with s1:
         query = st.text_input("Search by bank name or CERT", key="explorer_query", placeholder="e.g. JPMorgan or 628",
                               help="Part of the FDIC legal name (case does not matter) or the exact FDIC "
                                    "certificate number (CERT), e.g. 628 for JPMorgan Chase Bank.")
-    with right:
+    with s2:
         current = st.checkbox("Latest-report banks only", value=True, key="explorer_current", disabled=data.ONLINE,
                               help=("Online version: only banks of the latest call report are available. Former "
                                     "banks need the full local data.") if data.ONLINE else
@@ -298,15 +331,16 @@ def render() -> None:
         st.info("No FDIC bank in the available panel matches this search. Try another name or CERT, "
                 "or include banks with older reports.")
         return
-    if len(matches) > 200:
-        st.caption(f"{len(matches):,} matches. Showing the first 200 by latest-report status and asset size; "
-                   "enter a name or CERT to search the full directory.")
+    many = len(matches) > 200
     options = matches.head(200)["CERT"].astype(int).tolist()
     labels = matches.set_index("CERT")["label"].to_dict()
-    cert = st.selectbox("FDIC bank", options, index=options.index(628) if 628 in options else 0,
+    cert = s3.selectbox(f"FDIC bank · {len(matches):,} matches" + (" · first 200 shown" if many else ""), options,
+                        index=options.index(628) if 628 in options else 0,
                         key="explorer_cert", format_func=lambda x: labels[x],
                         help="Matching banks, latest-report and largest first. The profile, forecast and "
-                             "history below refer to the selected bank.")
+                             "history below refer to the selected bank." +
+                             (f" {len(matches):,} matches: showing the first 200 by latest-report status and asset "
+                              "size; enter a name or CERT to search the full directory." if many else ""))
     try:
         with st.spinner("Loading bank forecast…"):
             p = pricing.bank_prediction(cert)
@@ -317,27 +351,79 @@ def render() -> None:
         st.error(f"The production forecast for CERT {cert} is unavailable. Check the bank report and saved model files.")
         return
     group = GROUPS.get(p["group"], "Unknown size group")
-    components.section(components.bank_name(p["name"]),
-                       f"CERT {cert} · {p['state'] or 'State unavailable'} · report {data.fmt_date(p['quarter'])}")
-    for warning in forecast_warnings(p, index.set_index("CERT").loc[cert].get("ACTIVE")):
-        components.note(html.escape(warning), "alert" if "Riskiest decile" in warning else "warn")
     try:
         profile = bank_profile(cert, p["quarter"])
     except (FileNotFoundError, ValueError) as exc:
         st.warning(str(exc))
         profile = {}
+
+    # ---------- compact band of the bank ----------
+    components.section(components.bank_name(p["name"]),
+                       f"CERT {cert} · {p['state'] or 'State unavailable'} · report {data.fmt_date(p['quarter'])}")
+    warnings = forecast_warnings(p, index.set_index("CERT").loc[cert].get("ACTIVE"))
+    for warning in warnings:      # decision-relevant: visible, short; full text in About this view
+        components.note(html.escape(_short(warning)) + " <span style='opacity:.7'>· details in About this view</span>",
+                        "alert" if "Riskiest decile" in warning else "warn")
     rank = f"{p['risk_rank']} / {p['n_group']}" if p["in_domain"] and p.get("risk_rank") else "Unavailable"
     C.kpi_tiles([
         C.Tile("Retained one-year loss", _fmt(p["loss_total"]), "%", "l", "Next four quarters · production", "accent"),
         C.Tile("Risk rank", rank, "", "m", f"{group} · 1 = highest risk"),
         C.Tile("Gross loans", _fmt(profile.get("LNLSGR", np.nan) / 1e6), "$bn", "m", "FDIC LNLSGR · end of quarter"),
         C.Tile("Total assets", _fmt(profile.get("ASSET", np.nan) / 1e6), "$bn", "m", "FDIC ASSET · end of quarter"),
+        C.Tile("Equity / assets", _fmt(profile.get("equity_ratio")), "%", "s", "FDIC EQ / ASSET"),
+        C.Tile("NPL / loans", _fmt(profile.get("npl_ratio")), "%", "s", "nonaccrual + 90 days"),
     ])
-    first = pd.Timestamp(p["quarter"]).to_period("Q") + 1
-    st.caption(f"Forecast window: {first}–{first + 3}. Rates are percentages of loans, not failure probabilities. "
-               "A negative forecast means net recoveries. Latest-report production forecasts have no realized outcome yet.")
-    left, right = st.columns([1, 1])
+
+    # ---------- charts right under the band: loss history and local SHAP ----------
+    left, right = st.columns([1.15, 1])
+    history_note = None
     with left:
+        try:
+            history = bank_history(cert, p["group"])
+            if history.empty or history["bank_rate"].notna().sum() == 0:
+                components.section("Observed loan losses", "quarterly annualized rates")
+                st.info("No observed bank loan-loss history is available for this CERT.")
+            else:
+                a, b = st.columns([2.2, 1], vertical_alignment="bottom")
+                with a:
+                    components.section("Observed loan losses", "quarterly annualized rates · no future outcomes")
+                years = sorted(history["REPDTE"].dt.year.unique().tolist())
+                start = b.selectbox("History starts in", years, index=0, key=f"explorer_history_start_{cert}",
+                                    label_visibility="collapsed",
+                                    help="First year shown on the chart. The bank and its size group use the same dates.")
+                plotted = history[history["REPDTE"].dt.year.ge(start)]
+                C.show(C.line_chart(plotted, "REPDTE", [C.Series("bank_rate", "Selected bank", emphasis=True),
+                                                           C.Series("peer_rate", group, "gray", dash="dash")],
+                                    title="Bank and size-group loss history",
+                                    subtitle="Quarterly net charge-offs × 4 / quarter-end gross loans · %",
+                                    y_title="Annualized loss rate (%)",
+                                    source="FDIC observed quarterly losses; size-group aggregates",
+                                    crises=True, end_labels=False, height=330), key="explorer_history")
+                if plotted["peer_rate"].isna().any():
+                    st.warning("Size-group losses are unavailable for some report dates; gaps are left empty.")
+                history_note = (f"Comparison uses the bank's latest size group ({group.lower()}) for the whole chart. "
+                                "Peer membership is recomputed each quarter, including thrifts; positive-loan reports "
+                                "with observed losses enter the loan-weighted aggregate. Both lines are "
+                                "non-seasonally-adjusted and use identical report dates. This bank's historical size "
+                                "group may differ. The history-start selector sets the first year shown.")
+        except (FileNotFoundError, ValueError) as exc:
+            st.warning(str(exc))
+    with right:
+        loaded = _render_shap_panel(cert, p)
+
+    # ---------- tables and loan mix ----------
+    t1, t2, t3 = st.columns([1.35, 1, 0.95])
+    with t1:
+        components.section("One-year losses by loan family", "retained forecasts · % of each family's loans")
+        forecasts = pd.DataFrame({"Loan family": [LABELS[f] for f in FAMILIES],
+                                  "Share (%)": [p["family_share"][f] for f in FAMILIES],
+                                  "Raw LightGBM (%)": [p["loss_by_family_lgbm"][f] for f in FAMILIES],
+                                  "Retained (%)": [p["loss_by_family"][f] for f in FAMILIES],
+                                  "Model domain": ["Within" if p["family_in_domain"][f] else "Outside"
+                                                   for f in FAMILIES]})
+        components.html_table(forecasts, {"Share (%)": "{:.1f}", "Raw LightGBM (%)": "{:.2f}",
+                                         "Retained (%)": "{:.2f}"})
+    with t2:
         components.section("Balance sheet", "observed FDIC call report")
         metrics = pd.DataFrame({"Measure": ["Equity / assets", "Tier 1 leverage ratio", "Common equity Tier 1 ratio",
                                             "Non-performing loans / gross loans", "Deposits ($bn)"],
@@ -347,49 +433,37 @@ def render() -> None:
                                           _fmt(profile.get("npl_ratio"), suffix="%"),
                                           _fmt(profile.get("DEP", np.nan) / 1e6)]})
         components.html_table(metrics, {"Value": "{}"})       # formatted text, right-aligned like numbers
-        st.caption("NPL: nonaccrual plus loans 90+ days past due (NCLNLS). Capital fields may be unavailable "
-                   "for older reports. Top 100 includes thrifts above the 100th commercial bank's asset threshold.")
-    with right:
+    with t3:
         shares = [p["family_share"][f] for f in FAMILIES]
         if any(v is None for v in shares):
             st.info("The complete four-family portfolio composition is unavailable in this call report.")
         else:
             C.show(C.bar_chart([LABELS[f] for f in FAMILIES], shares, title="Loan portfolio",
                                subtitle="Share of the sum of four loan families · %", decimals=1,
-                               colors=[theme.family_color(f) for f in FAMILIES], height=300,
+                               colors=[theme.family_color(f) for f in FAMILIES], height=215,
                                source="FDIC call report; other loans floored at zero"), key="explorer_mix")
-    components.section("One-year losses by loan family", "retained forecasts · percentage of each family's loans")
-    forecasts = pd.DataFrame({"Loan family": [LABELS[f] for f in FAMILIES],
-                              "Portfolio share (%)": [p["family_share"][f] for f in FAMILIES],
-                              "Raw LightGBM (%)": [p["loss_by_family_lgbm"][f] for f in FAMILIES],
-                              "Retained forecast (%)": [p["loss_by_family"][f] for f in FAMILIES],
-                              "Model domain": ["Within domain" if p["family_in_domain"][f] else "Outside domain"
-                                               for f in FAMILIES]})
-    components.html_table(forecasts, {"Portfolio share (%)": "{:.1f}", "Raw LightGBM (%)": "{:.2f}",
-                                     "Retained forecast (%)": "{:.2f}"})
-    st.caption(hybrid_caption(data.meta().get("hybrid")) + " The separately trained family forecasts need not "
-               "sum to the total. Consumer and other-loan estimates are less reliable at bank level.")
-    components.section("Observed loan losses", "quarterly annualized rates · no future outcomes or forecasts")
-    try:
-        history = bank_history(cert, p["group"])
-        if history.empty or history["bank_rate"].notna().sum() == 0:
-            st.info("No observed bank loan-loss history is available for this CERT.")
-        else:
-            years = sorted(history["REPDTE"].dt.year.unique().tolist())
-            start = st.selectbox("History starts in", years, index=0, key=f"explorer_history_start_{cert}",
-                                 help="First year shown on the chart. The bank and its size group use the same dates.")
-            plotted = history[history["REPDTE"].dt.year.ge(start)]
-            C.show(C.line_chart(plotted, "REPDTE", [C.Series("bank_rate", "Selected bank", emphasis=True),
-                                                       C.Series("peer_rate", group, "gray", dash="dash")],
-                                title="Bank and size-group loss history", subtitle="Quarterly net charge-offs × 4 / quarter-end gross loans · %",
-                                y_title="Annualized loss rate (%)", source="FDIC observed quarterly losses; size-group aggregates",
-                                crises=True, end_labels=False, height=390), key="explorer_history")
-            st.caption(f"Comparison uses the bank's latest size group ({group.lower()}) for the whole chart. "
-                       "Peer membership is recomputed each quarter, including thrifts; positive-loan reports "
-                       "with observed losses enter the loan-weighted aggregate. Both lines are non-seasonally-adjusted "
-                       "and use identical report dates. This bank's historical size group may differ.")
-            if plotted["peer_rate"].isna().any():
-                st.warning("Size-group losses are unavailable for some report dates; gaps are left empty.")
-    except (FileNotFoundError, ValueError) as exc:
-        st.warning(str(exc))
-    _render_explanation(cert, p)
+    _render_shap_details(loaded, expanded=case_study.focus("Bank explorer"))
+
+    # ---------- About this view ----------
+    first = pd.Timestamp(p["quarter"]).to_period("Q") + 1
+    with components.about():
+        components.about_section("Forecast")
+        st.caption(f"Forecast window: {first}–{first + 3}. Rates are percentages of loans, not failure probabilities. "
+                   "A negative forecast means net recoveries. Latest-report production forecasts have no realized "
+                   "outcome yet.")
+        if warnings:
+            components.about_section("Warnings on this bank")
+            for warning in warnings:
+                st.caption(warning)
+        components.about_section("Loan families")
+        st.caption(hybrid_caption(data.meta().get("hybrid")) + " The separately trained family forecasts need not "
+                   "sum to the total. Consumer and other-loan estimates are less reliable at bank level.")
+        components.about_section("Balance sheet")
+        st.caption("NPL: nonaccrual plus loans 90+ days past due (NCLNLS). Capital fields may be unavailable "
+                   "for older reports. Top 100 includes thrifts above the 100th commercial bank's asset threshold.")
+        if history_note:
+            components.about_section("Loss history")
+            st.caption(history_note)
+        components.about_section("Local SHAP")
+        st.caption(SHAP_NOTE + " Amber bars raise the forecast loss, steel blue bars lower it; the details expander "
+               "gives the bridge to the retained forecast and every input.")

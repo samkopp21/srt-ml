@@ -33,7 +33,7 @@ from lib import theme
 CRISES = [("S&L", "1989-01-01", "1993-12-31"), ("GFC", "2007-01-01", "2011-12-31"),
           ("Covid", "2020-01-01", "2022-12-31")]
 
-MARGIN = dict(l=58, r=24, t=78, b=58)
+MARGIN = dict(l=50, r=18, t=54, b=50)    # dense layout (10/12): about 2/3 of 8a
 PLOTLY_CONFIG = {"displaylogo": False, "displayModeBar": "hover", "responsive": True,
                  "modeBarButtonsToRemove": ["zoom2d", "pan2d", "select2d", "lasso2d", "zoomIn2d", "zoomOut2d",
                                             "autoScale2d", "resetScale2d", "toggleSpikelines",
@@ -47,25 +47,25 @@ PLOTLY_CONFIG = {"displaylogo": False, "displayModeBar": "hover", "responsive": 
 def _template(m: str) -> go.layout.Template:
     t = theme.TOKENS[m]
     axis = dict(showgrid=False, zeroline=False, showline=True, linecolor=t["line"], linewidth=1,
-                ticks="outside", ticklen=4, tickcolor=t["line"], tickfont=dict(family=theme.FONT_MONO, size=11.5,
+                ticks="outside", ticklen=3, tickcolor=t["line"], tickfont=dict(family=theme.FONT_MONO, size=10.5,
                                                                               color=t["muted"]),
-                title=dict(font=dict(family=theme.FONT_SANS, size=12.5, color=t["muted"]), standoff=8),
+                title=dict(font=dict(family=theme.FONT_SANS, size=11.5, color=t["muted"]), standoff=6),
                 automargin=True)
     yaxis = dict(axis, showgrid=True, gridcolor=t["grid"], gridwidth=1, showline=False, ticks="",
                  zeroline=True, zerolinecolor=t["line"], zerolinewidth=1)
     layout = go.Layout(
         paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-        font=dict(family=theme.FONT_SANS, size=13, color=t["text"]),
+        font=dict(family=theme.FONT_SANS, size=12, color=t["text"]),
         colorway=theme.categorical(m), separators=".,",
         title=dict(x=0, xref="container", xanchor="left", y=1, yref="container", yanchor="top",
-                   pad=dict(l=6, t=12), font=dict(family=theme.FONT_SANS, size=16, color=t["head"]),
-                   subtitle=dict(font=dict(family=theme.FONT_SANS, size=12.5, color=t["muted"]))),
+                   pad=dict(l=4, t=7), font=dict(family=theme.FONT_SANS, size=14, color=t["head"]),
+                   subtitle=dict(font=dict(family=theme.FONT_SANS, size=11.5, color=t["muted"]))),
         xaxis=axis, yaxis=yaxis, margin=MARGIN,
         hoverlabel=dict(bgcolor=t["panel"], bordercolor=t["line"],
                         font=dict(family=theme.FONT_MONO, size=12, color=t["head"]), align="left"),
         hovermode="x unified",
         legend=dict(orientation="h", x=0, xanchor="left", y=1.02, yanchor="bottom", bgcolor="rgba(0,0,0,0)",
-                    font=dict(size=12, color=t["text"]), itemwidth=30, title=dict(text="")),
+                    font=dict(size=11, color=t["text"]), itemwidth=30, title=dict(text="")),
         bargap=0.25, bargroupgap=0.06,
         geo=dict(bgcolor="rgba(0,0,0,0)", showlakes=False, showland=True, landcolor=t["panel_2"],
                  subunitcolor=t["bg"], countrycolor=t["line"], showframe=False, projection_type="albers usa"),
@@ -91,20 +91,20 @@ def template_name(m: str | None = None) -> str:
 # Common decoration
 # --------------------------------------------------------------------------------------------
 def _finish(fig: go.Figure, title: str | None, subtitle: str | None, source: str | None, height: int,
-            m: str, source_shift: int = -34) -> go.Figure:
+            m: str, source_shift: int = -32) -> go.Figure:
     t = theme.TOKENS[m]
     fig.update_layout(template=template_name(m), height=height,
                       title=dict(text=f"<b>{html.escape(title)}</b>" if title else None,
                                  subtitle=dict(text=html.escape(subtitle) if subtitle else None)))
     if title and fig.layout.showlegend:
-        fig.update_layout(margin=dict(t=max(fig.layout.margin.t or 0, 112)))
+        fig.update_layout(margin=dict(t=max(fig.layout.margin.t or 0, 80)))
     if not title:
-        fig.update_layout(margin=dict(t=30 if fig.layout.showlegend is not True else 50))
+        fig.update_layout(margin=dict(t=22 if fig.layout.showlegend is not True else 40))
     if source:
         fig.add_annotation(text=f"Source: {html.escape(source)}", xref="paper", yref="paper", x=0, y=0,
                            xanchor="left", yanchor="top", xshift=-MARGIN["l"] + 8, yshift=source_shift,
                            showarrow=False,
-                           font=dict(size=11, color=t["muted"], family=theme.FONT_SANS), align="left")
+                           font=dict(size=10, color=t["muted"], family=theme.FONT_SANS), align="left")
     return fig
 
 
@@ -198,9 +198,9 @@ def line_chart(df: pd.DataFrame, x: str, series: list[Series], title: str | None
                                text=(f"<span style='font-family:IBM Plex Mono;color:{t['head']}'><b>"
                                      f"{ye:,.{decimals}f}{'%' if unit == '%' else ''}</b></span>"
                                      f"  <span style='color:{t['muted']}'>{html.escape(s.label)}</span>"),
-                               font=dict(size=12))
+                               font=dict(size=11))
         longest = max(len(e[2].label) for e in ends)
-        fig.update_layout(margin=dict(r=max(MARGIN["r"], 62 + 6.6 * longest)))
+        fig.update_layout(margin=dict(r=max(MARGIN["r"], 56 + 6.0 * longest)))
     x_range = None
     if len(df) and pd.api.types.is_datetime64_any_dtype(df[x]):
         x0, x1 = pd.Timestamp(df[x].min()), pd.Timestamp(df[x].max())
@@ -392,14 +392,14 @@ def histogram_with_markers(values, title: str | None = None, subtitle: str | Non
                       xaxis=dict(ticksuffix=unit, title=dict(text=x_title or "")),
                       yaxis=dict(ticksuffix="%", title=dict(text="Share of paths")),
                       margin=dict(b=MARGIN["b"] + (22 if x_title else 0), r=34))
-    return _finish(fig, title, subtitle, source, height, m, source_shift=-34 - (22 if x_title else 0))
+    return _finish(fig, title, subtitle, source, height, m, source_shift=-32 - (22 if x_title else 0))
 
 
 # --------------------------------------------------------------------------------------------
 # Crisis replay against the Monte Carlo distribution
 # --------------------------------------------------------------------------------------------
 def crisis_replay(by_year: pd.DataFrame, replays: pd.DataFrame, lead: bool = False,
-                  m: str | None = None) -> go.Figure:
+                  m: str | None = None, height: int = 360) -> go.Figure:
     """Cumulative tranche losses: historical scenarios over the Monte Carlo p50-p95 band.
 
     Both inputs are returned by the pricer, in fractions of initial tranche notional.
@@ -436,13 +436,13 @@ def crisis_replay(by_year: pd.DataFrame, replays: pd.DataFrame, lead: bool = Fal
             line=dict(color=t["red"], width=2.2, dash=dash), marker=dict(size=5),
             hovertemplate=f"{label}  <b>%{{y:.1f}}%</b> of tranche notional<extra></extra>"))
     fig.update_layout(
-        showlegend=True, hovermode="x unified", margin=dict(t=112),
+        showlegend=True, hovermode="x unified", margin=dict(t=80),
         xaxis=dict(title=dict(text="Deal year"), tickmode="array", tickvals=years,
                    hoverformat=".0f", range=[years[0] - 0.1, years[-1] + 0.1] if len(years) else None),
         yaxis=dict(title=dict(text="Cumulative tranche loss"), ticksuffix="%", tickformat=".0f", range=[0, 105]))
     start = "One year before the loss peak" if lead else "Historical crisis onset"
     return _finish(fig, "Crisis replay", f"{start} · % of initial tranche notional",
-                   "Historical segment losses; pricer Monte Carlo paths", 430, m)
+                   "Historical segment losses; pricer Monte Carlo paths", height, m)
 
 
 # --------------------------------------------------------------------------------------------
@@ -534,7 +534,7 @@ def choropleth_us(df: pd.DataFrame, state: str, value: str, title: str | None = 
                       tickfont=dict(family=theme.FONT_MONO, size=11, color=t["muted"])),
         hovertemplate=f"<b>%{{customdata[0]}}</b><br>%{{z:,.{decimals}f}}{suffix}{extra}<extra></extra>"))
     fig.update_layout(geo=dict(scope="usa"),
-                      hovermode="closest", margin=dict(l=8, r=8, t=78, b=40))
+                      hovermode="closest", margin=dict(l=6, r=6, t=54, b=30))
     return _finish(fig, title, subtitle, source, height, m)
 
 
@@ -557,15 +557,23 @@ class Tile:
 _WIDTH = {"xl": 1.6, "l": 1.25, "m": 1.0, "s": 0.8}
 
 
+def _plain(text: str) -> str:
+    """Tooltip text of an HTML snippet (tags removed)."""
+    import re
+    return html.escape(re.sub(r"<[^>]+>", "", text), quote=True)
+
+
 def kpi_tiles(tiles: list[Tile], render: bool = True) -> str:
-    """Row of tiles of different sizes (width and font follow importance), numbers in Plex Mono."""
+    """Compact band of tiles (dense layout): label and sub-label on one line, the value under them.
+    Width and font follow importance; numbers in Plex Mono; a cut sub-label shows in full on hover."""
     cols = " ".join(f"{_WIDTH.get(x.size, 1.0)}fr" for x in tiles)
     cells = []
     for x in tiles:
         unit = f"<small>{html.escape(x.unit)}</small>" if x.unit else ""
-        sub = f"<div class='srt-tile-sub'>{x.sub}</div>" if x.sub else ""
-        cells.append(f"<div class='srt-tile {x.size} {x.tone}'><div class='srt-tile-label'>{html.escape(x.label)}"
-                     f"</div><div class='srt-tile-value'>{html.escape(x.value)}{unit}</div>{sub}</div>")
+        sub = f"<span class='srt-tile-sub' title='{_plain(x.sub)}'>{x.sub}</span>" if x.sub else ""
+        cells.append(f"<div class='srt-tile {x.size} {x.tone}'><div class='srt-tile-head'>"
+                     f"<span class='srt-tile-label'>{html.escape(x.label)}</span>{sub}</div>"
+                     f"<div class='srt-tile-value'>{html.escape(x.value)}{unit}</div></div>")
     out = f"<div class='srt-tiles' style='grid-template-columns:{cols}'>{''.join(cells)}</div>"
     if render:
         st.html(out)

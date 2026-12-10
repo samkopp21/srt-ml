@@ -25,7 +25,7 @@ from playwright.sync_api import sync_playwright
 from capture_dashboard_8d import EDGE, _check, _idle
 
 ROOT = Path(__file__).resolve().parents[1]
-STEPS = [  # (button key, file suffix, heading of the opened tab, text that proves the content is there)
+STEPS = [  # (button key, file suffix, tab name in the header strip, text that proves the content is there)
     ("case_show_2a", "step2", "Bank explorer", "Hybrid adjustment (separate from SHAP)"),
     ("case_show_3a", "step3", "SRT pricer", "Deal comparison"),
     ("case_show_4a", "step4", "SRT pricer", "Deterministic scenarios, not forecasts"),
@@ -35,7 +35,7 @@ STEPS = [  # (button key, file suffix, heading of the opened tab, text that prov
 
 def _home(page, port: int, mode: str) -> None:
     page.goto(f"http://localhost:{port}/?theme={mode}", wait_until="domcontentloaded")
-    page.get_by_role("heading", name="Which deal would you do?", exact=True).wait_for(timeout=120_000)
+    page.locator(".srt-case-title", has_text="Which deal would you do?").first.wait_for(timeout=120_000)
     page.evaluate("document.fonts.ready")
     _idle(page, timeout=180_000)
     page.locator(".st-key-case_show_6 [data-testid^=stBaseButton]").first.wait_for(timeout=120_000)
@@ -86,15 +86,14 @@ def main() -> None:
                 page.set_viewport_size({"width": 1680, "height": 1050} if suffix == "step2" else tall)
                 _home(page, args.port, mode)
                 page.locator(f".st-key-{key} [data-testid^=stBaseButton]").first.click()
-                page.get_by_role("heading", name=heading, exact=True).wait_for(timeout=120_000)
+                page.locator(".srt-crumb", has_text=heading).first.wait_for(timeout=120_000)   # dense: no page title
                 _idle(page, timeout=180_000)
                 page.locator(".st-key-case_study_back").wait_for(timeout=60_000)
                 page.get_by_text(proof).first.wait_for(timeout=120_000)
                 page.locator(".js-plotly-plot").first.wait_for(timeout=60_000)
                 page.wait_for_timeout(1800)
-                if suffix == "step2":           # SHAP chart of bank A, opened by the case study
-                    page.get_by_text("Explain this production forecast · local SHAP", exact=True).evaluate(
-                        "el => el.scrollIntoView({block: 'start'})")
+                if suffix == "step2":           # SHAP chart of bank A, opened by the case study (visible at once)
+                    page.get_by_text("Contributions to raw LightGBM").first.wait_for(timeout=60_000)
                     page.wait_for_timeout(800)
                 overflows = _check(page)
                 _mode_kept(page, mode)

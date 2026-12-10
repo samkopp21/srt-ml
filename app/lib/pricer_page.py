@@ -160,10 +160,9 @@ def render_inputs():
             st.error("Bank forecast unavailable. Select another bank or use manual losses.")
         if bank:
             loss = "—" if bank['loss_total'] is None else f"{bank['loss_total']:.2f}%"
-            UI.note(f"<b>{html.escape(UI.bank_name(bank['name']))}</b> · {data.fmt_quarter(bank['quarter'])}"
-                    f"<br>Next-year loss <b>{loss}</b> · risk rank "
-                    f"<b>{bank['risk_rank'] or '—'} / {bank['n_group'] or '—'}</b>"
-                    f"<br>{theme.GROUP_LABELS[bank['group']]} · rank 1 is highest risk")
+            UI.note(f"<b>{html.escape(UI.bank_name(bank['name']))}</b> · {data.fmt_quarter(bank['quarter'])} · "
+                    f"next-year loss <b>{loss}</b> · risk rank <b>{bank['risk_rank'] or '—'} / "
+                    f"{bank['n_group'] or '—'}</b> ({theme.GROUP_LABELS[bank['group']]}; rank 1 is highest risk)")
             if bank["top_decile"] or (bank["group"] != "top100" and bank["top_decile_all"]):
                 UI.note("<b>Riskiest decile</b> · review the forecast and pool selection.", "alert")
             if not bank["is_latest_quarter"]:
@@ -194,55 +193,68 @@ def render_inputs():
             missing = [theme.FAMILY_LABELS[f] for f in FAMILIES if not bank["family_in_domain"][f]]
             if missing:
                 st.caption("Outside this bank model's domain: " + ", ".join(missing) + ". Review the pool allocation.")
-    UI.section("Reference pool", "Separate from the bank balance sheet")
-    amount = st.number_input("Pool amount ($ million)", 1.0, 100000.0, 150.0, step=50.0, key="pool_amount",
-                             help=HELP["pool_amount"])
-    for f in FAMILIES:
-        st.slider(theme.FAMILY_LABELS[f] + " allocation (%)", 0, 100, key=f"mix_{f}", on_change=rebalance, args=(f,),
-                  help=HELP["mix"].format(label=theme.FAMILY_LABELS[f].lower()))
-    shares = {f: st.session_state[f"mix_{f}"] / 100 for f in FAMILIES}
-    st.caption("Allocation total: 100% · other sliders rebalance proportionally.")
-    states = st.multiselect("Pool states", list(C.STATE_NAMES), key="pool_states",
+    UI.section("Reference pool", "separate from the bank balance sheet · allocations always total 100%")
+    a, b = st.columns([1, 1.6], vertical_alignment="bottom")
+    amount = a.number_input("Pool amount ($ million)", 1.0, 100000.0, 150.0, step=50.0, key="pool_amount",
+                            help=HELP["pool_amount"])
+    states = b.multiselect("Pool states", list(C.STATE_NAMES), key="pool_states",
         format_func=lambda code: f"{C.STATE_NAMES[code]} ({code})",
         help=HELP["pool_states"])
+    for row in (FAMILIES[:2], FAMILIES[2:]):
+        for col, f in zip(st.columns(2, vertical_alignment="bottom"), row):
+            col.slider(theme.FAMILY_LABELS[f] + " allocation (%)", 0, 100, key=f"mix_{f}", on_change=rebalance,
+                       args=(f,), help=HELP["mix"].format(label=theme.FAMILY_LABELS[f].lower()))
+    shares = {f: st.session_state[f"mix_{f}"] / 100 for f in FAMILIES}
     UI.section("Tranche & return")
-    c1, c2 = st.columns(2)
+    c1, c2, c3 = st.columns(3, vertical_alignment="bottom")
     attach = c1.number_input("Attachment (%)", 0.0, 99.0, 0.0, step=0.5, key="attach", help=HELP["attach"])
     detach = c2.number_input("Detachment (%)", 0.1, 100.0, 10.0, step=0.5, key="detach", help=HELP["detach"])
-    maturity = st.slider("Maturity (years)", 4, 6, 4, key="maturity", help=HELP["maturity"])
-    required = st.number_input("Required annual yield (%)", 0.0, 100.0, 10.0, step=0.5, key="required_yield",
+    maturity = c3.slider("Maturity (years)", 4, 6, 4, key="maturity", help=HELP["maturity"])
+    c1, c2 = st.columns(2, vertical_alignment="bottom")
+    required = c1.number_input("Required annual yield (%)", 0.0, 100.0, 10.0, step=0.5, key="required_yield",
                                help=HELP["required_yield"])
+    coupon = c2.number_input("Proposed annual coupon (%)", 0.0, 200.0, 15.0, step=0.25,
+                             disabled=not st.session_state.get("has_coupon", False), key="coupon",
+                             help=HELP["coupon"])
     has_coupon = st.checkbox("Enter a proposed coupon", key="has_coupon", help=HELP["has_coupon"])
-    coupon = st.number_input("Proposed annual coupon (%)", 0.0, 200.0, 15.0, step=0.25,
-                             disabled=not has_coupon, key="coupon", help=HELP["coupon"])
     with st.expander("Advanced assumptions"):
         st.caption("Pool quality and amortization are investor assumptions, not model estimates.")
-        quality = st.slider("Pool quality multiplier", 0.2, 2.0, 1.0, step=0.05, key="quality", help=HELP["quality"])
-        amort = st.slider("Annual amortization (%)", 0, 50, 0, key="amortization", help=HELP["amortization"])
-        finite = st.checkbox("Specify number of loans", key="finite_pool", help=HELP["finite_pool"])
-        loans = st.number_input("Number of equal-sized loans", 1, 50_000_000, 3000, step=100,
-                                 disabled=not finite, key="n_loans", help=HELP["n_loans"])
-        lgd = {f: st.slider(theme.FAMILY_LABELS[f] + " LGD (%)", 1, 100,
-                            round(PP.lgd_for(f) * 100), key=f"lgd_{f}",
-                            help=HELP["lgd"].format(label=theme.FAMILY_LABELS[f].lower())) / 100 for f in FAMILIES}
-        rho = st.slider("ρ multiplier", 0.25, 3.0, 1.0, step=0.05, key="rho_multiplier", help=HELP["rho_multiplier"])
-        rho_mode = st.selectbox("Correlation estimate", ["estimated", "basel"], key="rho_mode",
+        c1, c2 = st.columns(2)
+        quality = c1.slider("Pool quality multiplier", 0.2, 2.0, 1.0, step=0.05, key="quality", help=HELP["quality"])
+        amort = c2.slider("Annual amortization (%)", 0, 50, 0, key="amortization", help=HELP["amortization"])
+        c1, c2 = st.columns(2, vertical_alignment="bottom")
+        finite = c1.checkbox("Specify number of loans", key="finite_pool", help=HELP["finite_pool"])
+        loans = c2.number_input("Number of equal-sized loans", 1, 50_000_000, 3000, step=100,
+                                disabled=not finite, key="n_loans", help=HELP["n_loans"])
+        lgd = {}
+        for row in (FAMILIES[:2], FAMILIES[2:]):
+            for col, f in zip(st.columns(2, vertical_alignment="bottom"), row):
+                lgd[f] = col.slider(theme.FAMILY_LABELS[f] + " LGD (%)", 1, 100, round(PP.lgd_for(f) * 100),
+                                    key=f"lgd_{f}",
+                                    help=HELP["lgd"].format(label=theme.FAMILY_LABELS[f].lower())) / 100
+        c1, c2 = st.columns(2)
+        rho = c1.slider("ρ multiplier", 0.25, 3.0, 1.0, step=0.05, key="rho_multiplier", help=HELP["rho_multiplier"])
+        rho_mode = c2.selectbox("Correlation estimate", ["estimated", "basel"], key="rho_mode",
             format_func=lambda v: "Estimated regional ρ" if v == "estimated" else "Basel ρ (comparison)",
             help=HELP["rho_mode"])
-        copula = st.selectbox("Copula", ["gaussian", "student"], format_func=str.title, key="copula",
+        c1, c2 = st.columns(2)
+        copula = c1.selectbox("Copula", ["gaussian", "student"], format_func=str.title, key="copula",
                               help=HELP["copula"])
-        nu = st.slider("Student degrees of freedom (ν)", 2, 30, 5, key="student_df", help=HELP["student_df"])
-        phi = st.slider("Factor persistence (φ)", 0.0, 0.95, round(PP.phi(), 2), step=0.01, key="phi",
+        nu = c2.slider("Student degrees of freedom (ν)", 2, 30, 5, key="student_df", help=HELP["student_df"])
+        c1, c2 = st.columns(2)
+        phi = c1.slider("Factor persistence (φ)", 0.0, 0.95, round(PP.phi(), 2), step=0.01, key="phi",
                         help=HELP["phi"])
-        half = st.slider("Mean-reversion half-life (years)", 0.0, 10.0, 2.0, step=0.5, key="half_life",
+        half = c2.slider("Mean-reversion half-life (years)", 0.0, 10.0, 2.0, step=0.5, key="half_life",
                          help=HELP["half_life"])
-        longrun = st.selectbox("Long-run loss average", ["full", "recent"], key="longrun",
+        c1, c2 = st.columns(2)
+        longrun = c1.selectbox("Long-run loss average", ["full", "recent"], key="longrun",
                                format_func=lambda v: "1985–2025" if v == "full" else "2000–2025", help=HELP["longrun"])
-        sims = st.select_slider("Simulations", [10_000, 25_000, 50_000, 100_000, 200_000, 500_000],
+        sims = c2.select_slider("Simulations", [10_000, 25_000, 50_000, 100_000, 200_000, 500_000],
                                 value=50_000, format_func=lambda v: f"{v:,}", key="n_sims", help=HELP["n_sims"])
-        enabled = st.checkbox("Require p5 IRR to meet the floor", value=False, key="tail_enabled",
+        c1, c2 = st.columns(2, vertical_alignment="bottom")
+        enabled = c1.checkbox("Require p5 IRR to meet the floor", value=False, key="tail_enabled",
                               help=HELP["tail_enabled"])
-        floor = st.number_input("p5 IRR floor (%)", -99.0, 100.0, 0.0, step=1.0, key="irr_floor",
+        floor = c2.number_input("p5 IRR floor (%)", -99.0, 100.0, 0.0, step=1.0, key="irr_floor",
                                 help=HELP["irr_floor"])
     if attach >= detach:
         st.error("Detachment must be above attachment.")
@@ -297,13 +309,14 @@ def render_charts(res):
     view = st.radio("Result view", ["Distributions", "Cash flows", "Sensitivities", "Copulas & crises"],
                      horizontal=True, key="result_view", label_visibility="collapsed", help=HELP["result_view"])
     if view == "Distributions":
-        C.show(C.histogram_with_markers(res.paths["tranche_loss"], title="Tranche loss distribution",
-            subtitle="% of original tranche · frequency in % of paths", height=350,
-            markers=[C.Marker(res.tranche["mean"], "EL", "accent"), C.Marker(res.tranche["var95"], "VaR 95"),
-                     C.Marker(res.tranche["es95"], "ES 95", "reference"), C.Marker(res.tranche["var99"], "VaR 99"),
-                     C.Marker(res.tranche["es99"], "ES 99", "reference")], wipeout_at=1,
-            source="SRT Monte Carlo · retained forecasts / investor inputs"))
-        a, b = st.columns(2)
+        main, a, b = st.columns([1.3, 1, 1])
+        with main:
+            C.show(C.histogram_with_markers(res.paths["tranche_loss"], title="Tranche loss distribution",
+                subtitle="% of original tranche · frequency in % of paths", height=330,
+                markers=[C.Marker(res.tranche["mean"], "EL", "accent"), C.Marker(res.tranche["var95"], "VaR 95"),
+                         C.Marker(res.tranche["es95"], "ES 95", "reference"), C.Marker(res.tranche["var99"], "VaR 99"),
+                         C.Marker(res.tranche["es99"], "ES 99", "reference")], wipeout_at=1,
+                source="SRT Monte Carlo · retained forecasts / investor inputs"))
         with a:
             C.show(C.histogram_with_markers(res.paths["pool_loss"], title="Pool loss distribution", height=330,
                 subtitle="% of original pool", bin_width=0.5,
@@ -317,102 +330,144 @@ def render_charts(res):
         frame = res.el_by_year.copy()
         for f in [*res.families.family, "pool"]:
             frame[f] *= 100
-        C.show(C.line_chart(frame, "year", [C.Series(f, theme.FAMILY_LABELS[f], theme.FAMILY_COLOR_KEY[f])
-            for f in res.families.family] + [C.Series("pool", "Pool", emphasis=True)], title="Expected loss rates by year",
-            subtitle="Annual % of each type's balance; pool = allocation-weighted rate", end_labels=False,
-            height=360, source="Forecast → long-run segment average"))
-        st.caption("Rates before amortization. Dollar losses below also reflect remaining pool balances.")
+        left, right = st.columns([1, 1.25])
+        with left:
+            C.show(C.line_chart(frame, "year", [C.Series(f, theme.FAMILY_LABELS[f], theme.FAMILY_COLOR_KEY[f])
+                for f in res.families.family] + [C.Series("pool", "Pool", emphasis=True)],
+                title="Expected loss rates by year",
+                subtitle="Annual % of each type's balance; pool = allocation-weighted rate", end_labels=False,
+                height=330, source="Forecast → long-run segment average"))
+            st.caption("Rates before amortization. Dollar losses on the right also reflect remaining pool balances.")
         cash = res.cashflows[["year", "pool_loss_usd", "notional_begin_usd", "tranche_loss_usd", "coupon_usd",
                               "redemption_usd", "cash_flow_usd", "present_value_usd"]].copy()
         for col in cash.columns[1:]:
             cash[col] /= 1e6
         cash.columns = ["Year", "Pool loss", "Opening tranche", "Tranche loss", "Coupon", "Principal", "Cash flow", "PV"]
-        UI.section("Expected cash flows", f"$ million · initial investment ${res.params['tranche_notional_usd'] / 1e6:,.2f}m")
-        UI.html_table(cash, {c: "{:,.3f}" for c in cash.columns[1:]})
+        with right:
+            UI.section("Expected cash flows",
+                       f"$ million · initial investment ${res.params['tranche_notional_usd'] / 1e6:,.2f}m")
+            UI.html_table(cash, {c: "{:,.3f}" for c in cash.columns[1:]})
     else:
         with st.spinner("Calculating sensitivities and crisis replays…"):
             analysis = pricing.analysis(deal)
         if view == "Sensitivities":
-            for field, label, unit in [("attach", "Attachment", "% of pool · tranche thickness unchanged"),
-                ("rho_multiplier", "ρ multiplier", "× estimated / Basel correlation"),
-                ("el_multiplier", "Expected-loss multiplier", "× year-one and long-run losses")]:
+            for col, (field, label, unit) in zip(st.columns(3), [
+                    ("attach", "Attachment", "% of pool · tranche thickness unchanged"),
+                    ("rho_multiplier", "ρ multiplier", "× estimated / Basel correlation"),
+                    ("el_multiplier", "Expected-loss multiplier", "× year-one and long-run losses")]):
                 frame = analysis["sensitivities"][field].copy()
                 frame["fair_coupon"] *= 100
                 if field == "attach":
                     frame["value"] *= 100
                 fig = C.line_chart(frame, "value", [C.Series("fair_coupon", "Fair coupon", emphasis=True)],
-                    title=f"Fair coupon vs {label.lower()}", subtitle=unit, end_labels=False, height=290,
+                    title=f"Fair coupon vs {label.lower()}", subtitle=unit, end_labels=False, height=310,
                     source="Same simulation seed at every point")
                 fig.update_xaxes(title=label, hoverformat=".2f")
-                C.show(fig)
+                with col:
+                    C.show(fig)
             st.caption("For first loss, higher correlation can lower the fair coupon while increasing wipeout risk.")
         else:
             copulas = analysis["copulas"]
-            C.show(C.bar_chart(["Gaussian", f"Student · ν = {deal.student_df:g}"],
-                {"Fair coupon": (copulas.fair_coupon * 100).tolist(),
-                 "Wipeout probability": (copulas.prob_wipeout * 100).tolist()},
-                colors={"Fair coupon": "amber", "Wipeout probability": "red"}, title="Gaussian vs Student",
-                subtitle="Annual coupon and full-term wipeout probability · %", height=300, source="Same deal and simulation count"))
-            lead = st.checkbox("Replay from one year before the crisis peak", key="replay_lead",
-                               help=HELP["replay_lead"])
-            segment = st.checkbox("Average bank (ignore this bank's risk against its peers)", key="replay_segment",
-                                  help=HELP["replay_segment"])
-            replays = analysis["replays_segment" if segment else "replays"]
-            C.show(C.crisis_replay(res.tranche_by_year, replays, lead=lead))
-            if segment:
-                base = "× pool long-run loss of the segment, the same for every bank"
-            else:
-                risk = float(replays["relative_risk"].iloc[0]) if len(replays) and "relative_risk" in replays else 1.0
-                base = (f"× pool long-run loss × the bank's risk against its peers today ({risk:.2g}× in year 1, "
-                        "bounded to 0.25–3 per loan type, fading with the half-life)")
-            st.caption(f"Historical segment losses / long-run average {base}. Top 100 uses national history; "
-                       "smaller banks use selected regions. Deterministic scenarios, not forecasts or probabilities.")
+            left, right = st.columns([1, 1.7])
+            with left:
+                C.show(C.bar_chart(["Gaussian", f"Student · ν = {deal.student_df:g}"],
+                    {"Fair coupon": (copulas.fair_coupon * 100).tolist(),
+                     "Wipeout probability": (copulas.prob_wipeout * 100).tolist()},
+                    colors={"Fair coupon": "amber", "Wipeout probability": "red"}, title="Gaussian vs Student",
+                    subtitle="Annual coupon and full-term wipeout probability · %", height=370,
+                    source="Same deal and simulation count"))
+            with right:
+                a, b = st.columns(2)
+                lead = a.checkbox("Replay from one year before the crisis peak", key="replay_lead",
+                                  help=HELP["replay_lead"])
+                segment = b.checkbox("Average bank (ignore this bank's risk against its peers)", key="replay_segment",
+                                     help=HELP["replay_segment"])
+                replays = analysis["replays_segment" if segment else "replays"]
+                C.show(C.crisis_replay(res.tranche_by_year, replays, lead=lead, height=340))
+                if segment:
+                    base = "× pool long-run loss of the segment, the same for every bank"
+                else:
+                    risk = float(replays["relative_risk"].iloc[0]) if len(replays) and "relative_risk" in replays else 1.0
+                    base = (f"× pool long-run loss × the bank's risk against its peers today ({risk:.2g}× in year 1, "
+                            "bounded to 0.25–3 per loan type, fading with the half-life)")
+                st.caption(f"Historical segment losses / long-run average {base}. Top 100 uses national history; "
+                           "smaller banks use selected regions. Deterministic scenarios, not forecasts or probabilities.")
+
+
+GUARD_SHORT = {"maturity": "maturity outside 4–6 years", "stale_bank": "stale call report",
+               "bank_out_of_domain": "bank outside model domain", "top_decile": "riskiest decile",
+               "weak_families": "consumer + other above 50%", "pd_cap": "default probability capped",
+               "small_pool": "small pool"}
+GUARD_PREFIX = {"family_out_of_domain_": "outside domain", "override_gap_": "override far from forecast",
+                "negative_el_": "negative forecast floored", "basel_lower_": "Basel ρ lower"}
+
+
+def guard_label(code: str) -> str:
+    """Few-word label of a guard code; the full sentence stays one click away."""
+    if code in GUARD_SHORT:
+        return GUARD_SHORT[code]
+    for prefix, text in GUARD_PREFIX.items():
+        if code.startswith(prefix):
+            family = code[len(prefix):]
+            return f"{theme.FAMILY_LABELS.get(family, family)}: {text}"
+    return code.replace("_", " ")
+
+
+def render_guardrails(res) -> None:
+    """Guardrails change a decision: always visible, as one short line; the full sentences in an expander."""
+    warnings = pricing.warning_messages(res)
+    if not warnings:
+        return
+    labels = " · ".join(html.escape(guard_label(code)) for code in res.warning_codes)
+    UI.note(f"<b>Guardrails ({len(warnings)}) · review before using this price</b> · {labels}", "alert")
+    with st.expander(f"Guardrail details ({len(warnings)})"):
+        st.html("<div class='srt-guard-list'>" + "<br>".join(map(html.escape, warnings)) + "</div>")
 
 
 def render_results(res, elapsed):
     deal = res.deal
-    UI.section("Pricing result", f"{deal.name} · {deal.maturity} years · {res.params['n_sims']:,} paths")
-    with st.expander("How to read this pricing", expanded=False):
-        st.markdown(HOW_TO_READ)
     tone = "" if res.go is None else "go" if res.go else "alert"
     margin = "No coupon proposed" if res.margin_bp is None else f"{res.margin_bp:+,.0f} bp vs fair coupon"
+    status = "active criterion" if res.tail_enabled else "information only, criterion off"
     C.kpi_tiles([C.Tile("Fair coupon", pct(res.fair_coupon), "%", "xl", f"Monte Carlo SE {res.fair_coupon_se * 10000:.1f} bp", "accent"),
         C.Tile("Proposed coupon", pct(deal.coupon), "%" if deal.coupon is not None else "", "l", "Annual · on remaining nominal"),
-        C.Tile("Decision", res.verdict, "", "s", margin, tone)])
-    st.caption(f"Pool ${deal.pool_notional / 1e6:,.0f}m · tranche {100 * deal.attach:g}–{100 * deal.detach:g}% "
-        f"(${res.params['tranche_notional_usd'] / 1e6:,.1f}m) · required yield {pct(res.params['required_yield'])}% "
-        f"· response {elapsed:.2f}s · identical inputs cached")
-    status = "Active criterion" if res.tail_enabled else "Information only · criterion off"
-    UI.note(f"<b>Tail-floor coupon {pct(res.tail_coupon)}%</b> · p5 IRR floor {pct(res.irr_floor)}% · {status}. "
-            f"Minimum coupon for GO: {pct(res.min_coupon)}%.")
-    warnings = pricing.warning_messages(res)
-    if warnings:
-        UI.note("<b>Guardrails · review before using this price</b><br>" + "<br>".join(map(html.escape, warnings)), "alert")
-    UI.section("Tranche risk", "Full-term loss · % of original tranche")
-    C.kpi_tiles([C.Tile(label, pct(res.tranche[key]), "%", "m") for label, key in
-        [("Expected loss", "mean"), ("VaR 95", "var95"), ("ES 95", "es95"), ("VaR 99", "var99"), ("ES 99", "es99")]])
-    C.kpi_tiles([C.Tile("Wipeout probability", pct(res.tranche["prob_wipeout"]), "%", "m", tone="alert"),
-        C.Tile("Mean IRR", pct(res.irr["mean"]), "%", "m"), C.Tile("p5 IRR", pct(res.irr["p5"]), "%", "m"),
-        C.Tile("p1 IRR", pct(res.irr["p1"]), "%", "m")])
-    st.caption(f"IRR and cash flows at the {'proposed' if deal.coupon is not None else 'fair'} coupon ({pct(res.coupon_used)}%). "
-               "VaR = loss quantile; ES = mean loss in that tail.")
+        C.Tile("Decision", res.verdict, "", "l", margin, tone),
+        C.Tile("Tail-floor coupon", pct(res.tail_coupon), "%", "m", f"p5 IRR floor {pct(res.irr_floor)}% · {status}"),
+        C.Tile("Minimum coupon for GO", pct(res.min_coupon), "%", "m",
+               "max(fair, tail floor)" if res.tail_enabled else "= fair coupon")])
+    UI.info_line([f"<b>{html.escape(deal.name)}</b>", f"{deal.maturity} years", f"{res.params['n_sims']:,} paths",
+                  f"pool ${deal.pool_notional / 1e6:,.0f}m",
+                  f"tranche {100 * deal.attach:g}–{100 * deal.detach:g}% (${res.params['tranche_notional_usd'] / 1e6:,.1f}m)",
+                  f"required yield {pct(res.params['required_yield'])}%",
+                  f"response {elapsed:.2f}s · identical inputs cached"])
+    render_guardrails(res)
+    UI.section("Tranche risk", "full-term loss · % of original tranche · VaR = loss quantile; ES = mean loss in "
+               f"that tail · IRR at the {'proposed' if deal.coupon is not None else 'fair'} coupon "
+               f"({pct(res.coupon_used)}%)")
+    C.kpi_tiles([C.Tile(label, pct(res.tranche[key]), "%", "s") for label, key in
+                 [("Expected loss", "mean"), ("VaR 95", "var95"), ("ES 95", "es95"), ("VaR 99", "var99"),
+                  ("ES 99", "es99")]]
+                + [C.Tile("Wipeout probability", pct(res.tranche["prob_wipeout"]), "%", "l", tone="alert"),
+                   C.Tile("Mean IRR", pct(res.irr["mean"]), "%", "s"), C.Tile("p5 IRR", pct(res.irr["p5"]), "%", "s"),
+                   C.Tile("p1 IRR", pct(res.irr["p1"]), "%", "s")])
     render_charts(res)
-    UI.section("Save this deal", "Session comparison & downloads")
-    if st.button("Add to comparison", key="add_comparison", help=HELP["add_comparison"]):
+    files = pricing.export_files(deal, res)
+    cols = st.columns([1.2, 1.1, 1, 1, 1], vertical_alignment="center")
+    with cols[0]:
+        UI.section("Save this deal", "session comparison & downloads")
+    if cols[1].button("Add to comparison", key="add_comparison", help=HELP["add_comparison"], width="stretch"):
         saved = st.session_state.setdefault("compared_deals", [])
         row = pricing.comparison_row(deal, res)
         if row not in saved:
             saved.append(row)
         st.success("Deal added to this session's comparison.")
-    files = pricing.export_files(deal, res)
-    for col, (filename, body) in zip(st.columns(len(files)), files.items()):
+    for col, (filename, body) in zip(cols[2:], files.items()):
         col.download_button("Download " + filename.replace("_", " "), body, file_name=filename,
             mime="text/csv" if filename.endswith("csv") else "text/plain", key=f"export_{filename}",
-            help=HELP["export"][filename])
+            help=HELP["export"][filename], width="stretch")
 
 
 def render():
-    UI.page_head("SRT pricer", "Funded credit protection · price the pool, inspect the tails, compare the terms")
     if not UI.require_data():
         return
     # Streamlit deletes widget keys when another page is visited. This plain snapshot
@@ -420,9 +475,9 @@ def render():
     for key, value in st.session_state.get("pricer_inputs", {}).items():
         if key not in st.session_state:
             st.session_state[key] = value
-    left, right = st.columns([1, 2.7], gap="large")
+    left, right = st.columns([1, 2.7], gap="medium")
     with left:
-        with st.container(height=670, border=False):
+        with st.container(height=760, border=False, key="pricer_inputs_box"):
             deal = render_inputs()
         st.session_state["pricer_inputs"] = {k: st.session_state[k] for k in INPUT_KEYS if k in st.session_state}
         if st.button("Price deal", type="primary", width="stretch", disabled=deal is None, key="price_deal",
@@ -451,6 +506,9 @@ def render():
             if deal != res.deal:
                 st.warning("Inputs changed. Results and exports show the last priced deal; click Price deal to refresh.")
             render_results(res, st.session_state["pricing_elapsed"])
+            with UI.about():
+                UI.about_section("How to read this pricing")
+                st.markdown(HOW_TO_READ)
         saved = st.session_state.get("compared_deals", [])
         if saved:
             UI.section("Deal comparison", f"{len(saved)} deals · current session")

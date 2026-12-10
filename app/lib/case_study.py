@@ -360,7 +360,7 @@ def _rows(rows: list[tuple[str, str]]) -> str:
 
 def _step(n: int, title: str, tab: str, look: str, shows: str, buttons: list[tuple[str, str, dict]], f: dict) -> None:
     UI.section(f"Step {n} · {title}", tab)
-    left, right = st.columns([4.2, 1], gap="large", vertical_alignment="center")
+    left, right = st.columns([5.2, 1], gap="medium", vertical_alignment="center")
     left.html(_rows([("What to look at", look), ("What it shows", shows)]))
     with right:
         for label, key, kwargs in buttons:
@@ -370,8 +370,6 @@ def _step(n: int, title: str, tab: str, look: str, shows: str, buttons: list[tup
 
 
 def render() -> None:
-    UI.page_head("Which deal would you do?",
-                 "Guided case study · about five minutes · every setting is filled in for you")
     if not UI.require_data():
         return
     st.session_state[STATE] = None               # the banner belongs to tabs opened from this page
@@ -386,23 +384,35 @@ def render() -> None:
     mix = " / ".join(f"{p['mix'][k]}% {pricing.FAMILY_LABELS[k] if k != 're' else 'real estate'}"
                      for k in FAMILIES if p["mix"].get(k))
     tranche_usd = (p["detach"] - p["attach"]) / 100 * p["pool_amount"]
-    UI.note(
-        "You run a fund that buys <b>significant risk transfer</b> (SRT) tranches from banks.<br>"
-        f"Two smaller banks each offer you the <b>first-loss tranche</b> of a ${p['pool_amount']:,.0f}m loan pool "
-        "with the same structure; you can take only one.<br>"
-        f"Bank A pays more: <b>{_pct(a['coupon'])}</b> a year against <b>{_pct(b['coupon'])}</b> for bank B.",
-        "warn")
-    C.kpi_tiles([
-        C.Tile(f"Bank A · {a['name']}", f"{100 * a['coupon']:.2f}", "%", "l",
-               f"Offered coupon · {a['state']} · {a['region']}", "accent"),
-        C.Tile(f"Bank B · {b['name']}", f"{100 * b['coupon']:.2f}", "%", "l",
-               f"Offered coupon · {b['state']} · {b['region']}"),
-        C.Tile("Same deal for both", f"{p['attach']:g}–{p['detach']:g}", "%", "m",
-               f"First-loss tranche (${tranche_usd:,.0f}m) of a ${p['pool_amount']:,.0f}m pool · {mix} · "
-               f"{p['maturity']} years · required yield {p['required_yield']:g}%"),
-    ])
-    st.caption("Six steps. Each “Show me” button opens a tab with the right settings; the strip at the top "
-               "of that tab brings you back here.")
+    left, right = st.columns([1, 1.25], gap="medium", vertical_alignment="center")
+    with left:
+        UI.note(
+            "<b class='srt-case-title'>Which deal would you do?</b> "
+            "You run a fund that buys <b>significant risk transfer</b> (SRT) tranches from banks. "
+            f"Two smaller banks each offer you the <b>first-loss tranche</b> of a ${p['pool_amount']:,.0f}m loan pool "
+            "with the same structure; you can take only one. "
+            f"Bank A pays more: <b>{_pct(a['coupon'])}</b> a year against <b>{_pct(b['coupon'])}</b> for bank B.",
+            "warn")
+    with right:
+        C.kpi_tiles([
+            C.Tile(f"Bank A · {a['name']}", f"{100 * a['coupon']:.2f}", "%", "l",
+                   f"Offered coupon · {a['state']} · {a['region']}", "accent"),
+            C.Tile(f"Bank B · {b['name']}", f"{100 * b['coupon']:.2f}", "%", "l",
+                   f"Offered coupon · {b['state']} · {b['region']}"),
+            C.Tile("Same deal for both", f"{p['attach']:g}–{p['detach']:g}", "%", "m",
+                   f"First-loss tranche (${tranche_usd:,.0f}m) of a ${p['pool_amount']:,.0f}m pool · {mix} · "
+                   f"{p['maturity']} years · required yield {p['required_yield']:g}%"),
+        ])
+        UI.info_line([f"Same deal: first-loss tranche {p['attach']:g}–{p['detach']:g}% (${tranche_usd:,.0f}m)",
+                      f"${p['pool_amount']:,.0f}m pool", html.escape(mix), f"{p['maturity']} years",
+                      f"required yield {p['required_yield']:g}%"])
+    with UI.about():
+        UI.about_section("How the case study works")
+        st.caption("Six steps. Each “Show me” button opens a tab with the right settings; the strip at the top "
+                   "of that tab brings you back here.")
+        st.caption(f"Same deal for both banks: first-loss tranche {p['attach']:g}–{p['detach']:g}% "
+                   f"(${tranche_usd:,.0f}m) of a ${p['pool_amount']:,.0f}m pool · {mix} · {p['maturity']} years · "
+                   f"required yield {p['required_yield']:g}%.")
 
     o = f["overview"]
     gap = o["forecast"] - o["observed"]
