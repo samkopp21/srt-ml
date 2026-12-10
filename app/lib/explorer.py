@@ -221,7 +221,8 @@ def _fmt(value, digits=2, suffix=""):
 
 
 def _render_explanation(cert: int, p: dict) -> None:
-    with st.expander("Explain this production forecast · local SHAP", expanded=False):
+    from lib import case_study
+    with st.expander("Explain this production forecast · local SHAP", expanded=case_study.focus("Bank explorer")):
         st.caption("Computed only on request, from the saved production trees and this bank's report. "
                    "SHAP explains raw LightGBM. The hybrid adjustment is a separate step.")
         target = st.selectbox("Forecast to explain", ["total", *FAMILIES], key="explorer_shap_target",

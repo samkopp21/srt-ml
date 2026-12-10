@@ -156,6 +156,24 @@ a { color: var(--srt-amber); }
 .srt-tag { font-family: var(--srt-mono); font-size: 0.7rem; padding: 1px 6px; border: 1px solid var(--srt-line);
   color: var(--srt-muted); letter-spacing: 0.04em; }
 
+/* ---------- guided case study (8e) ---------- */
+.srt-step-row { display: grid; grid-template-columns: 150px 1fr; column-gap: 14px; margin: 0 0 7px 0; }
+.srt-step-label { color: var(--srt-muted); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em;
+  font-weight: 500; padding-top: 3px; }
+.srt-step-text { color: var(--srt-text); font-size: 0.92rem; line-height: 1.5; }
+.srt-step-text b { color: var(--srt-head); font-weight: 600; }
+.srt-step-text em { color: var(--srt-muted); font-style: normal; }
+.srt-conclusion { border-left: 3px solid var(--srt-amber); background: var(--srt-panel); padding: 12px 16px;
+  color: var(--srt-head); font-size: 1.08rem; font-weight: 500; }
+.st-key-case_study_banner { border: 1px solid var(--srt-line); border-left: 2px solid var(--srt-amber);
+  background: var(--srt-panel); padding: 2px 4px 2px 12px; margin: -8px 0 12px 0; }
+.srt-guide-text { color: var(--srt-muted); font-size: 0.84rem; letter-spacing: 0.02em; }
+.srt-guide-text b { color: var(--srt-amber); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
+  font-size: 0.76rem; }
+[data-testid="stBaseButton-tertiary"] { color: var(--srt-amber) !important; }
+[data-testid="stBaseButton-tertiary"]:hover { color: var(--srt-head) !important; }
+[data-testid="stBaseButton-tertiary"] * { color: inherit !important; }
+
 /* ---------- KPI tiles ---------- */
 .srt-tiles { display: grid; gap: 0; border: 1px solid var(--srt-line); background: var(--srt-panel); }
 .srt-tile { padding: 14px 18px 14px 18px; border-left: 1px solid var(--srt-line); min-width: 0; }

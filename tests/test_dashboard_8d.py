@@ -153,6 +153,7 @@ def test_pricer_shows_the_reading_guide_after_pricing():
         pytest.skip("data/dashboard absent")
     at = AppTest.from_file(str(APP / "main.py"), default_timeout=120)
     at.run()
+    at.switch_page("app_pages/5_SRT_pricer.py").run()          # landing tab = case study since 8e
     at.radio(key="loss_source").set_value("Manual losses").run()
     assert "How to read this pricing" not in [e.label for e in at.expander]
     at.button(key="price_deal").click().run()

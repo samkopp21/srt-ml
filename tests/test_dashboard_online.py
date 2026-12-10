@@ -3,8 +3,9 @@
 On recopie dans un dossier temporaire SEULEMENT ce que GitHub recevra pour l'appli (app/, src/, config/,
 models/, deploy/, .streamlit/) : ni data/raw ni data/processed. Puis, dans un processus Python separe ou
 le paquet srt_ml installe en local est retire du chemin d'import (comme en ligne, ou il n'est pas installe),
-chaque page s'execute avec AppTest : pricer (banque FDIC et saisie manuelle), Bank explorer avec son
-explication SHAP, et les autres onglets. Le bouton Update data doit etre desactive en ligne (mode sombre :
+chaque page s'execute avec AppTest : cas pratique guide (onglet d'accueil, 8e : deals A et B ouverts par
+leurs boutons, NO-GO / GO), pricer (banque FDIC et saisie manuelle), Bank explorer avec son explication
+SHAP, et les autres onglets. Le bouton Update data doit etre desactive en ligne (mode sombre :
 SRT_DASHBOARD_ONLINE=1 simule Streamlit Cloud) mais actif dans une copie locale vierge (mode clair, 10/12).
 """
 
@@ -39,6 +40,17 @@ at.run()
 out["srt_ml_file"] = sys.modules["srt_ml"].__file__
 out["home_exceptions"] = [e.message for e in at.exception]
 out["update_disabled"] = [b.disabled for b in at.sidebar.button if b.label == "Update data"]
+out["case"] = {"title": any("Which deal would you do?" in str(h.proto) for h in at.get("html"))}
+for key in ("case_show_3a", "case_show_3b", "case_show_2a"):
+    case = AppTest.from_file(str(root / "app" / "main.py"), default_timeout=120)
+    case.session_state["light_mode"] = sys.argv[3] == "light"
+    case.run()
+    case.button(key=key).click().run()
+    out["case"][key] = {"exceptions": [e.message for e in case.exception],
+                        "verdict": case.session_state["priced_result"].verdict if key != "case_show_2a" else None,
+                        "banner": [b.key for b in case.button if b.key == "case_study_back"],
+                        "shap": any("Contributions to raw LightGBM" in c.proto.spec for c in case.get("plotly_chart"))}
+at.switch_page("app_pages/5_SRT_pricer.py").run()            # landing tab = case study since 8e
 out["bank_cert"] = at.selectbox(key="bank_cert").value
 at.button(key="price_deal").click().run()
 res = at.session_state["priced_result"]
@@ -102,7 +114,12 @@ def test_every_page_runs_online_without_local_data(online_root, mode):
     out = json.loads(line[len("ONLINE_RESULT="):])
     assert out["missing_data"]                                   # ni data/raw ni data/processed
     assert Path(out["srt_ml_file"]).resolve().is_relative_to(online_root.resolve())
-    assert out["home_exceptions"] == []
+    assert out["home_exceptions"] == [] and out["case"]["title"]
+    assert out["case"]["case_show_3a"] == {"exceptions": [], "verdict": "NO-GO", "banner": ["case_study_back"],
+                                           "shap": False}
+    assert out["case"]["case_show_3b"]["verdict"] == "GO" and out["case"]["case_show_3b"]["exceptions"] == []
+    assert out["case"]["case_show_2a"] == {"exceptions": [], "verdict": None, "banner": ["case_study_back"],
+                                           "shap": True}                  # SHAP ouvert d'office, aussi en ligne
     assert out["update_disabled"] == [mode == "dark"]           # grise en ligne seulement
     assert out["bank_cert"] == 21074
     assert out["fdic_deal"]["exceptions"] == [] and out["fdic_deal"]["cert"] == 21074

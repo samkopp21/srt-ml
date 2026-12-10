@@ -3,6 +3,10 @@
 ## Quick start (no key needed)
 
 - **Online app:** <https://TO-BE-COMPLETED.streamlit.app> (link to be completed).
+- **Start with the Case study tab** (the landing page, about five minutes): two smaller banks offer the same
+  first-loss SRT tranche and you can take only one. Six steps, each with a "Show me" button that opens the
+  right tab with every setting already filled in; a strip at the top of that tab brings you back. One-page
+  printable version: [`docs/case_study.pdf`](docs/case_study.pdf).
 - **Locally** (with [uv](https://docs.astral.sh/uv/) installed), in the project folder: `uv sync`, then `uv run python -m streamlit run app/main.py`.
 - The FRED API key is only needed to update the data (Update data button); every tab, the pricer included, runs on the shipped copy in `deploy/`.
 
@@ -21,8 +25,10 @@ data, bank by bank, and turns it into a price.
 2. **Price**: a one-factor Vasicek / Monte Carlo pricer of a first-loss tranche on a pool of that bank's
    loans: fair coupon, loss distribution of the tranche (VaR, ES, wipe-out probability), investor IRR,
    GO / NO-GO against a proposed coupon, replay of past crises.
-3. **Dashboard**: a Streamlit application with six tabs (SRT pricer, Overview, Bank explorer, Model
-   performance, Features, Data and method), in a dark "risk desk" theme with a light mode.
+3. **Dashboard**: a Streamlit application with seven tabs (Case study, Overview, Bank explorer, Model
+   performance, Features, SRT pricer, Data and method), in a dark "risk desk" theme with a light mode. The
+   guided Case study is the landing tab; the choice of its two banks is documented in `docs/case_study.md`
+   (in French) and made by `scripts/case_study_select.py`.
 
 ## Data
 
@@ -82,7 +88,8 @@ Crisis replays apply the S&L, 2008 and Covid loss paths to the pool.
 
 Detailed reports (in French) are in `docs/`: data and target (`methode-briques-2-3.md`, `control_3f.md`),
 aggregate model (`model_4.md`), validation protocol (`protocol_5.md`), models (`model_5a.md` to
-`model_5e.md`), pricer (`pricer_6a.md` to `pricer_6c.md`), dashboard (`dashboard_8a.md` to `dashboard_8d.md`).
+`model_5e.md`), pricer (`pricer_6a.md` to `pricer_6c.md`), dashboard (`dashboard_8a.md` to `dashboard_8d.md`,
+case study `case_study.md`).
 
 ## Install and run locally (Windows, macOS or Linux)
 
@@ -90,7 +97,7 @@ aggregate model (`model_4.md`), validation protocol (`protocol_5.md`), models (`
 2. `uv sync --extra dev` creates `.venv` with the locked libraries (`uv.lock`).
 3. Launch the dashboard: `uv run python -m streamlit run app/main.py`
    (on Windows with Smart App Control, always go through `python -m streamlit`). Without local data, the
-   app reads the light copy in `deploy/`: all six tabs and the pricer work, with the banks of the latest
+   app reads the light copy in `deploy/`: all seven tabs, the case study and the pricer work, with the banks of the latest
    call report.
 4. Optional, only to download and rebuild the data: copy `.env.example` to `.env` and paste a free FRED API
    key (<https://fredaccount.stlouisfed.org/apikeys>; the key never goes into the code or Git), then click
@@ -100,7 +107,7 @@ aggregate model (`model_4.md`), validation protocol (`protocol_5.md`), models (`
 5. Tests: `uv run pytest`. In a fresh copy (no `data/raw/`, no `data/processed/`), about 210 tests of the
    code, `deploy/` and `models/` run (about 1.5 minutes) and the 130 or so tests that read the full data are
    skipped with the message "full data not available, run the update first". With the full local data
-   (step 4 and the back-tests): 342 tests, about 10 minutes.
+   (step 4 and the back-tests): 365 tests, about 8 to 10 minutes.
 
 ## Updating the data
 

@@ -215,6 +215,21 @@ def analysis(deal: PX.Deal) -> dict:
     return _analysis(deal, stamp)
 
 
+@st.cache_data(show_spinner=False, max_entries=24)
+def _replays(deal: PX.Deal, stamp: tuple) -> pd.DataFrame:
+    result = _price(deal, stamp)
+    with _engine_banks(deal):
+        return PX.replay_crises(deal, result, lead=(False,))
+
+
+def crisis_replays(deal: PX.Deal) -> pd.DataFrame:
+    """Crisis replays only (one row per crisis, starting at the crisis's first year), without the
+    sensitivities of analysis(): deterministic and fast. Used by the case study."""
+    stamp = fingerprint()
+    _synchronize(stamp)
+    return _replays(deal, stamp)
+
+
 def rebalance_mix(shares: dict[str, int], changed: str, value: int) -> dict[str, int]:
     """Keep the selected slider fixed; redistribute the remainder proportionally.
 

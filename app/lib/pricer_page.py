@@ -247,14 +247,44 @@ def render_inputs():
     if bank and not override and any(shares[f] > 0 and bank["loss_by_family"][f] is None for f in FAMILIES):
         st.error("A loan type has no forecast. Enable overrides and enter its expected loss.")
         return None
-    return PX.Deal(cert=cert, name=UI.bank_name(bank["name"]) if bank else "Manual pool",
-        pool_notional=amount * 1e6, shares=shares, regions={s: 1 / len(states) for s in states} or None,
-        el_year1={f: losses[f] / 100 for f in FAMILIES} if override else None, group=group,
-        attach=attach / 100, detach=detach / 100, maturity=maturity, required_yield=required / 100,
-        coupon=coupon / 100 if has_coupon else None, pool_quality=quality, amortization=amort / 100,
-        n_loans=int(loans) if finite else None, lgd=lgd, rho_multiplier=rho, rho_mode=rho_mode,
-        copula=copula, student_df=nu, phi=phi, half_life=half, longrun_mode=longrun, n_sims=sims,
-        tail_enabled=enabled, irr_floor=floor / 100)
+    return deal_from_inputs({k: st.session_state[k] for k in INPUT_KEYS if k in st.session_state}, bank)
+
+
+def default_inputs() -> dict:
+    """Widget values of a fresh pricer page (same defaults as render_inputs). The case study starts
+    from these and changes only the deal terms, so its deals are reproduced exactly on this page."""
+    values = {"loss_source": "FDIC bank", "manual_group": "hors_top100", "override_losses": False,
+              "pool_amount": 150.0, "pool_states": [], "attach": 0.0, "detach": 10.0, "maturity": 4,
+              "required_yield": 10.0, "has_coupon": False, "coupon": 15.0, "quality": 1.0, "amortization": 0,
+              "finite_pool": False, "n_loans": 3000, "rho_multiplier": 1.0, "rho_mode": "estimated",
+              "copula": "gaussian", "student_df": 5, "phi": round(PP.phi(), 2), "half_life": 2.0,
+              "longrun": "full", "n_sims": 50_000, "tail_enabled": False, "irr_floor": 0.0}
+    for f, value in zip(FAMILIES, (60, 30, 10, 0)):
+        values[f"mix_{f}"] = value
+    for f in FAMILIES:
+        values[f"lgd_{f}"] = round(PP.lgd_for(f) * 100)
+    return values
+
+
+def deal_from_inputs(v: dict, bank: dict | None) -> PX.Deal:
+    """The Deal priced by this page, from widget values in display units (%, $ million, sliders).
+    bank = pricing.bank_prediction(cert) for an FDIC bank, None for manual losses."""
+    override = v["loss_source"] == "Manual losses" or v.get("override_losses", False)
+    states = v.get("pool_states") or []
+    return PX.Deal(cert=v.get("bank_cert") if bank else None,
+        name=UI.bank_name(bank["name"]) if bank else "Manual pool",
+        pool_notional=v["pool_amount"] * 1e6, shares={f: v[f"mix_{f}"] / 100 for f in FAMILIES},
+        regions={s: 1 / len(states) for s in states} or None,
+        el_year1={f: v[f"loss_{f}"] / 100 for f in FAMILIES} if override else None,
+        group=bank["group"] if bank else v["manual_group"],
+        attach=v["attach"] / 100, detach=v["detach"] / 100, maturity=v["maturity"],
+        required_yield=v["required_yield"] / 100, coupon=v["coupon"] / 100 if v["has_coupon"] else None,
+        pool_quality=v["quality"], amortization=v["amortization"] / 100,
+        n_loans=int(v["n_loans"]) if v["finite_pool"] else None,
+        lgd={f: v[f"lgd_{f}"] / 100 for f in FAMILIES}, rho_multiplier=v["rho_multiplier"],
+        rho_mode=v["rho_mode"], copula=v["copula"], student_df=v["student_df"], phi=v["phi"],
+        half_life=v["half_life"], longrun_mode=v["longrun"], n_sims=v["n_sims"],
+        tail_enabled=v["tail_enabled"], irr_floor=v["irr_floor"] / 100)
 
 
 def render_charts(res):
@@ -410,8 +440,10 @@ def render():
         saved = st.session_state.get("compared_deals", [])
         if saved:
             UI.section("Deal comparison", f"{len(saved)} deals · current session")
-            frame = pd.DataFrame(saved).T.reset_index(names="Metric")
-            frame.columns = ["Metric", *[f"Deal {i + 1}" for i in range(len(saved))]]
+            names = [row.get("Deal") or f"Deal {i + 1}" for i, row in enumerate(saved)]
+            frame = pd.DataFrame([{k: v for k, v in row.items() if k != "Deal"} for row in saved])
+            frame = frame.T.reset_index(names="Metric")
+            frame.columns = ["Metric", *names]
             UI.html_table(frame)
             if st.button("Clear comparison", key="clear_comparison", help=HELP["clear_comparison"]):
                 st.session_state["compared_deals"] = []

@@ -118,6 +118,10 @@ def render() -> None:
                  ". Rebuild the dashboard files from the existing saved forecasts.")
         return
     bank, dollars = data.table(SNAPSHOTS[0]), data.table(SNAPSHOTS[1])
+    from lib import case_study
+    alerts_first = case_study.focus("Model performance")      # step 6 of the case study: the 84% first
+    if alerts_first:
+        _render_alerts()
     left, middle, right = st.columns([1, 1.4, 1.3])
     with left:
         group = st.selectbox("Bank group", list(GROUPS), format_func=GROUPS.get, key="performance_group",
@@ -190,7 +194,8 @@ def render() -> None:
                        title="Errors by forecast-origin period", subtitle=f"{GROUPS[group]} · percentage points",
                        unit="pp", colors={"Retained rule": "amber", MODELS[comparison]: "blue", "AR panel (t)": "violet"},
                        source="Saved forecasts; full future windows through Q2 2025", height=360), key="performance_periods")
-    _render_alerts()
+    if not alerts_first:
+        _render_alerts()
     components.note("Limits: the models did not anticipate the onset of the GFC; they reacted with a lag. "
                     "During Covid, rising macro stress produced a loss surge that did not materialise. "
                     "Extreme specialist lenders dominate some bank-level errors. Hybrid choices use each fold's "
@@ -260,6 +265,6 @@ def _render_alerts() -> None:
                     "the 2007–2011 test folds. Failure is observed within the next four quarters; eligibility "
                     "leaves leads of three or four quarters (the last two pre-failure quarters have no eligible "
                     "target). This is a share of future-failure bank-quarter observations, not 84% of all unique "
-                    "failures dated 2007–2011. The group and loss-period selectors above do not change this fixed "
+                    "failures dated 2007–2011. The group and loss-period selectors of this page do not change this fixed "
                     "study. Evidence comes from one crisis; a top-100-only signal was not validated. "
                     "A risk rank is not a probability of failure.")
