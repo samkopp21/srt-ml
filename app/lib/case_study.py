@@ -436,8 +436,8 @@ def render() -> None:
           f"<b>{_pct(b['gfc_tranche_loss'], 0)}</b> of tranche B (IRR {_pct(a['gfc_irr'], 1)} against "
           f"{_pct(b['gfc_irr'], 1)}). An average bank would replay the crisis as it happened "
           f"({_pct(a['gfc_segment_tranche_loss'], 0)} and {_pct(b['gfc_segment_tranche_loss'], 0)} with these pools); "
-          f"bank A enters it at <b>{a['relative_risk']:.2g}×</b> its peers' expected loss, bank B at "
-          f"<b>{b['relative_risk']:.2g}×</b>.",
+          f"here it is scaled by each bank's risk against its peers (bounded to 0.25–3 per loan type): "
+          f"<b>{a['relative_risk']:.2g}</b> for bank A, <b>{b['relative_risk']:.2g}</b> for bank B.",
           [("Show me · deal A", "case_show_4a", {"side": "a"}), ("Show me · deal B", "case_show_4b", {"side": "b"})], f)
     n = f["negotiation"]
     _step(5, "Negotiate", "SRT pricer",

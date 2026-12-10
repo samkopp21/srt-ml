@@ -139,6 +139,12 @@ pricer:
   longrun_mode: full         # cible du retour a la moyenne : full = moyenne 1985-2025 (ancre a travers le cycle ;
                              # le Monte Carlo conserve la moyenne, donc pas de double comptage des crises) ;
                              # recent = moyenne 2000-2025 (longrun.recent_first_year)
+  # --- rejeu des crises par banque (decisions de Sam, 10/12/2026 ; pricer.replay_crises, replay_base="bank")
+  replay_factor_min: 0.25    # Facteur de risque relatif du rejeu, par famille = prevision de la banque / prevision
+  replay_factor_max: 3.0     # moyenne de ses pairs d'aujourd'hui (meme groupe, meme famille). BORNE a [0,25 ; 3] :
+                             # rapporte a des pairs aux pertes tres faibles (immobilier : 0,07 % par an au 30/09/2026),
+                             # il exploserait sinon (EagleBank : 4,8 en immobilier) ; en bas, une banque aux pertes
+                             # quasi nulles garde au moins un quart de la crise de son segment. 1 = banque moyenne.
   guards:
     small_pool_usd: 250000000    # pool plus petit et nombre de prets non saisi : avertissement (grand pool discutable)
     weak_family_share: 0.50      # consommation + autres au-dela de 50 % du pool : familles les moins fiables (5d)

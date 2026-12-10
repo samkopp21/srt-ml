@@ -88,9 +88,9 @@ HELP = {
                    "first year.",
     "replay_segment": "By default each crisis replay is scaled to this bank's risk against its peers today: its "
                       "forecast divided by the average forecast of banks of the same size group, loan type by loan "
-                      "type. An average bank replays the crisis as it happened; a bank twice as risky as its peers "
-                      "goes through it twice as hard at first (the gap fades with the half-life). Tick to replay the "
-                      "crisis as it happened, the same for every bank.",
+                      "type, bounded to 0.25–3 (peers' losses can be tiny in calm years). An average bank replays the "
+                      "crisis as it happened; a bank twice as risky as its peers goes through it twice as hard at first "
+                      "(the gap fades with the half-life). Tick to replay the crisis as it happened, the same for every bank.",
     "price_deal": "Runs the Monte Carlo simulation with the inputs on the left. Identical inputs reuse the "
                   "previous result.",
     "add_comparison": "Keeps this deal's key figures in a side-by-side table for the current session.",
@@ -364,7 +364,7 @@ def render_charts(res):
             else:
                 risk = float(replays["relative_risk"].iloc[0]) if len(replays) and "relative_risk" in replays else 1.0
                 base = (f"× pool long-run loss × the bank's risk against its peers today ({risk:.2g}× in year 1, "
-                        "fading with the half-life)")
+                        "bounded to 0.25–3 per loan type, fading with the half-life)")
             st.caption(f"Historical segment losses / long-run average {base}. Top 100 uses national history; "
                        "smaller banks use selected regions. Deterministic scenarios, not forecasts or probabilities.")
 

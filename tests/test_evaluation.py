@@ -148,6 +148,18 @@ def test_fold_identical_on_panel_truncated_at_decision_date(panel, trunc_2008):
             assert model.info()["alpha"] == info["model_info"]["alpha"]
 
 
+def _same(a, b, tol: float = 1e-12) -> bool:
+    """Egalite de deux journaux de pli (dictionnaires, listes) : nombres decimaux a 1e-12 pres (comme les
+    previsions en 5a), tout le reste (entiers, dates, textes, nombre d'arbres) exactement."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(_same(a[k], b[k], tol) for k in a)
+    if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
+        return len(a) == len(b) and all(_same(x, y, tol) for x, y in zip(a, b))
+    if isinstance(a, (float, np.floating)) and isinstance(b, (float, np.floating)):
+        return bool(np.isclose(a, b, rtol=0.0, atol=tol)) or (np.isnan(a) and np.isnan(b))
+    return a == b
+
+
 class QuickForest(M.RandomForestModel):
     """Le random forest de 5b, meme code, avec moins d'arbres (pour que le test reste court)."""
     N_TREES, TUNE_TREES = 30, 10
@@ -161,14 +173,15 @@ def test_tree_models_identical_on_truncated_panel(panel, trunc_2008, cls):
     d'entrainement, meme plafond, memes hyperparametres (dont le nombre d'arbres) et memes previsions
     pour le trimestre teste. Pour garder un test court, la fenetre d'entrainement commence en 2000
     (train_start) ; l'egalite des variables sur TOUTE la fenetre depuis 1985 est verifiee a part
-    (test suivant). Tolerance 1e-9 : la foret additionne ses arbres dans un ordre qui depend des
-    processeurs (ecart d'arrondi de l'ordre de 1e-16)."""
+    (test suivant). Tolerance 1e-9 sur les previsions et 1e-12 sur les nombres decimaux du journal (RMSE
+    de validation...) : la foret additionne ses arbres dans un ordre qui depend des processeurs (ecart
+    d'arrondi de l'ordre de 1e-16, vu le 10/12/2026 sur val_rmse_leaf_100) ; entiers et textes exacts."""
     year, start, feats = 2008, "2000-01-01", P.feature_columns()
     full_model, info = E.fit_fold(panel, cls(), year, train_start=start)
     model, info_t = E.fit_fold(trunc_2008, cls(), year, train_start=start)
-    assert info_t == info
+    assert _same(info_t, info), (info_t, info)
     assert info["train_limit"] == pd.Timestamp("2007-03-31")
-    assert model.info() == full_model.info()
+    assert _same(model.info(), full_model.info()), (model.info(), full_model.info())
     rows_full = panel[panel["REPDTE"] == ASOF_2008].sort_values("CERT")
     rows = trunc_2008[trunc_2008["REPDTE"] == ASOF_2008].set_index("CERT").loc[rows_full["CERT"]]
     assert len(rows) > 7000

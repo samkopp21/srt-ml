@@ -295,7 +295,7 @@ def write_doc(u: pd.DataFrame, pairs: pd.DataFrame, top: pd.DataFrame, cfg: dict
         "",
         "Risque relatif (année 1) = prévision de la banque / prévision moyenne de ses pairs (banques commerciales "
         "du même groupe, même famille, même trimestre, pondérée par les encours : `pricer.peer_forecasts`), "
-        "moyenne des familles du pool ; il s'estompe avec la demi-vie. Entre parenthèses : une banque moyenne "
+        "borné par famille à [0,25 ; 3] (`config/pricer.yaml`), moyenne des familles du pool ; il s'estompe avec la demi-vie. Entre parenthèses : une banque moyenne "
         "(facteur 1, `replay_base=\"segment\"`) avec le même pool.",
         "",
         f"## Paire retenue : {a['name']} ({a['state']}) contre {b['name']} ({b['state']})",

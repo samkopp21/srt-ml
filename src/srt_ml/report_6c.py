@@ -290,7 +290,8 @@ def write_report(verbose: bool = True) -> list[str]:
     gfc = {k: (r.replays, f["replay_bank"][k]) for k, r in R.items()}
     L.append("- Mise a jour 10/12/2026 (decisions Sam) : le rejeu tient desormais compte par defaut du risque de la banque face a "
              "ses pairs d'aujourd'hui (`replay_base=\"bank\"` : multiples x perte de long terme du pool x facteur = prevision de la "
-             "banque / prevision moyenne de son segment au meme trimestre, ponderee par les encours, comme l'hybride ; l'ecart au "
+             "banque / prevision moyenne de son segment au meme trimestre, ponderee par les encours, comme l'hybride, borne a "
+             "[0,25 ; 3] dans config/pricer.yaml car des pairs aux pertes tres faibles le feraient exploser ; l'ecart au "
              "facteur 1 s'estompe avec la demi-vie ; une banque moyenne rejoue la crise telle quelle, et c'est elle que montre le tableau, "
              "`replay_base=\"segment\"`) : cette correction leve la limite « rejeu independant de la prevision » (crise financiere, "
              "perte de la tranche, banque moyenne -> la banque : " + " ; ".join(

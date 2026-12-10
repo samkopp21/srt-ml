@@ -65,8 +65,9 @@ OPTIONS AJOUTEES EN 6c (decision 8b : critere de queue optionnel, DESACTIVE par 
 - rejeu des crises (replay_crises) : scenarios deterministes, en plus du Monte Carlo.
 - replay_base (ajoute le 10/12/2026, decisions Sam) : base du rejeu. bank (defaut) = perte de long
   terme du pool x risque relatif de la banque face a ses PAIRS D'AUJOURD'HUI (prevision de la banque /
-  prevision moyenne de son segment au meme trimestre, comme l'hybride ; peer_forecasts), ecart qui
-  s'estompe avec la demi-vie ; une banque moyenne (facteur 1) rejoue la crise historique telle quelle.
+  prevision moyenne de son segment au meme trimestre, comme l'hybride ; peer_forecasts), borne a
+  [replay_factor_min, replay_factor_max] = [0,25 ; 3] (config/pricer.yaml), ecart qui s'estompe avec la
+  demi-vie ; une banque moyenne (facteur 1) rejoue la crise historique telle quelle.
   segment = ancien rejeu de 6c (facteur 1 pour toutes les banques).
 - rho_mode="basel" s'appelle desormais « rho de Bale (comparaison) » : ce n'est PAS un scenario de
   precaution. Pour une tranche de premieres pertes le coupon juste BAISSE quand rho monte (tranche
@@ -956,6 +957,15 @@ def peer_forecasts(group: str) -> dict:
     return out
 
 
+def replay_factor_bounds() -> tuple[float, float]:
+    """Bornes du facteur de risque relatif du rejeu (config/pricer.yaml : replay_factor_min / max)."""
+    cfg = _settings()
+    lo, hi = float(cfg["replay_factor_min"]), float(cfg["replay_factor_max"])
+    if not (0.0 <= lo <= 1.0 <= hi):
+        raise ValueError("config/pricer.yaml : il faut 0 <= replay_factor_min <= 1 <= replay_factor_max")
+    return lo, hi
+
+
 def replay_crises(deal: Deal, result: PricingResult | None = None, lead=(False, True),
                   base: str | None = None) -> pd.DataFrame:
     """Rejoue les crises historiques sur le pool du deal : scenarios DETERMINISTES, en plus du
@@ -970,7 +980,9 @@ def replay_crises(deal: Deal, result: PricingResult | None = None, lead=(False, 
       pool_quality, ou valeur saisie) x RISQUE RELATIF de la banque face a ses pairs d'aujourd'hui,
       comme l'hybride : facteur de la famille = prevision de la banque (predict_bank, ou perte saisie
       / pool_quality) / prevision moyenne de ses pairs au meme trimestre (peer_forecasts : meme groupe,
-      meme famille, ponderee par les encours). L'ecart au facteur 1 s'estompe avec la meme demi-vie
+      meme famille, ponderee par les encours), BORNE a [replay_factor_min, replay_factor_max] de
+      config/pricer.yaml (0,25 et 3 : rapporte a des pairs aux pertes tres faibles, comme l'immobilier
+      a 0,07 % par an aujourd'hui, il exploserait sinon). L'ecart au facteur 1 s'estompe avec la meme demi-vie
       que dans le Monte Carlo (half_life = inf : facteur constant). Une banque moyenne (facteur 1)
       rejoue donc la crise historique telle quelle ; une banque deux fois plus risquee que ses pairs
       la subit deux fois plus fort au debut du deal. La position dans le cycle (annee calme ou non)
@@ -979,7 +991,8 @@ def replay_crises(deal: Deal, result: PricingResult | None = None, lead=(False, 
 
     Colonnes : scenario, label, lead, segment, base (bank / segment), relative_risk (facteur du pool en
     annee 1, moyenne des familles ponderee par parts x long terme ; 1 en mode segment),
-    relative_risk_by_family et peer_forecast ({famille : valeur}), base_by_year (base du pool par
+    relative_risk_by_family (facteur borne, celui du rejeu), relative_risk_unbounded_by_family (avant
+    les bornes) et peer_forecast ({famille : valeur}), base_by_year (base du pool par
     annee, fraction), years (annees civiles rejouees, None = apres la crise), multiples (multiple moyen
     du pool par annee, pondere par la base), pool_loss (perte cumulee, fraction du pool),
     pool_loss_by_year, tranche_loss (fraction du nominal de la tranche), tranche_loss_usd,
@@ -997,11 +1010,13 @@ def replay_crises(deal: Deal, result: PricingResult | None = None, lead=(False, 
     # facteur de risque relatif par famille : banque / pairs d'aujourd'hui (1 en mode segment)
     peers = peer_forecasts(group)
     peer = np.array([peers[f] for f in fams])
-    factor = np.ones(len(fams))
+    raw = np.ones(len(fams))
     if mode == "bank":
         own = r["el1"] / r["pool_quality"]               # prevision de la banque (avant qualite du pool)
         ok = peer > 1e-9
-        factor[ok] = own[ok] / peer[ok]
+        raw[ok] = own[ok] / peer[ok]
+    lo, hi = replay_factor_bounds()
+    factor = np.clip(raw, lo, hi)                        # bornes : config/pricer.yaml (1 reste 1)
     # base par annee et par famille (T x familles) : long terme x facteur, ecart au facteur 1 qui
     # s'estompe avec la demi-vie du Monte Carlo (meme formule que el_path)
     anchor = el_path(factor * lr, lr, T, r["half_life"])
@@ -1028,6 +1043,7 @@ def replay_crises(deal: Deal, result: PricingResult | None = None, lead=(False, 
                 "scenario": key, "label": c["label"], "lead": bool(ld), "segment": segment,
                 "base": mode, "relative_risk": relative_risk,
                 "relative_risk_by_family": dict(zip(fams, factor.tolist())),
+                "relative_risk_unbounded_by_family": dict(zip(fams, raw.tolist())),
                 "peer_forecast": dict(zip(fams, peer.tolist())), "base_by_year": anchor_pool.tolist(),
                 "years": [int(v) for v in years[:k]] + [None] * (T - k),
                 "multiples": ((mult * anchor) @ r["shares"] / np.maximum(anchor_pool, 1e-12)).tolist(),
