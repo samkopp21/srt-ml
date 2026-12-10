@@ -402,6 +402,7 @@ def test_defaults_come_from_6a():
     assert top.loc["re", "longrun"] == pytest.approx(PP.longrun_for("re", "top100") / 100)
 
 
+@pytest.mark.full_data
 @needs_models
 def test_real_bank_uses_predict_bank():
     from srt_ml import production as PR
@@ -426,6 +427,7 @@ def test_real_bank_uses_predict_bank():
     assert "override_gap_ci" not in close.warning_codes
 
 
+@pytest.mark.full_data
 @needs_models
 def test_real_bank_guards():
     from srt_ml import production as PR
@@ -450,6 +452,7 @@ def test_real_bank_guards():
         PX.price(PX.Deal(cert=999_999_999, pool_notional=1e8, shares={"re": 1.0}, attach=0.0, detach=0.1))
 
 
+@pytest.mark.full_data
 @needs_models
 def test_example_deals_price():
     deals = PX.example_deals()

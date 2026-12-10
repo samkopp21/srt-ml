@@ -252,6 +252,7 @@ def test_coherence_on_a_real_bank():
 
 
 # ---------------------------------------------------------------- 4. production : predict_bank
+@pytest.mark.full_data
 @needs_production
 def test_predict_bank_jpmorgan():
     """JPMorgan (CERT 628) : dernier trimestre du panel, top 100, previsions finies et plausibles
@@ -273,6 +274,7 @@ def test_predict_bank_jpmorgan():
     assert p["top_decile"] == (p["risk_percentile"] > 0.9)
 
 
+@pytest.mark.full_data
 @needs_production
 def test_predict_bank_small_bank_and_table():
     """Une petite banque (celle du milieu du classement de risque du hors top 100) : hybride applique
@@ -305,6 +307,7 @@ def test_predict_bank_small_bank_and_table():
         PROD.predict_bank(-1)
 
 
+@pytest.mark.full_data
 @needs_production
 def test_production_hybrid_parameters():
     """hybrid.json : meme trimestre et meme date de decision que les modeles ; AR entraine sur des

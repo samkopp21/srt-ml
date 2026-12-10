@@ -23,6 +23,7 @@ def saved():
     return {n: pd.read_parquet(data.DASH / n) for n in P.SNAPSHOTS}
 
 
+@pytest.mark.full_data
 def test_bank_errors_reconcile_to_saved_retained_forecasts(saved):
     # "Retained rule" of the dashboard = brick 5e selection, stored as "selected"
     fc = pd.read_parquet(ROOT / "data/processed/bank_forecasts_5d_total.parquet",
@@ -41,6 +42,7 @@ def test_bank_errors_reconcile_to_saved_retained_forecasts(saved):
     assert got["last"] == pd.Timestamp("2025-12-31")
 
 
+@pytest.mark.full_data
 def test_dollar_rates_reconcile_current_and_future_loan_weights(saved):
     from srt_ml import evaluation as E
     q = pd.Timestamp("2020-03-31")
@@ -75,6 +77,7 @@ def test_historical_periods_and_models_are_real_filters(saved):
     assert np.isnan(P.dollar_metrics(covid).set_index("model").loc["b4_ar", "r2_vs_naive"])
 
 
+@pytest.mark.full_data
 def test_failure_evidence_matches_original_bank_quarter_scope(saved):
     from sklearn.metrics import roc_auc_score
     fc = pd.read_parquet(ROOT / "data/processed/bank_forecasts.parquet",

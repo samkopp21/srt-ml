@@ -37,6 +37,7 @@ def test_share_columns_match_production():
     assert pricing.SHARE_COLUMNS == families.SHARE_COLUMNS
 
 
+@pytest.mark.full_data
 def test_fast_bank_lookup_is_identical_to_predict_bank():
     from srt_ml import production
     if data.missing_files() or data.snapshots_stale():
@@ -50,6 +51,7 @@ def test_fast_bank_lookup_is_identical_to_predict_bank():
         assert pricing.bank_prediction(cert) == production.predict_bank(cert), cert
 
 
+@pytest.mark.full_data
 def test_dashboard_pricing_equals_engine_and_restores_predict_bank():
     from srt_ml import pricer as PX
     from srt_ml import production
@@ -184,8 +186,10 @@ def _dialog_script(fail_at: str | None = None) -> None:
 
 
 @pytest.mark.parametrize("fail_at", [None, "Rebuild panel (cleaning, target, features)"])
-def test_update_dialog_keeps_step_times_visible(fail_at):
+def test_update_dialog_keeps_step_times_visible(fail_at, monkeypatch):
     from streamlit.testing.v1 import AppTest
+    monkeypatch.setattr(update, "fred_key_ok", lambda: True)    # etapes simulees : la cle n'est pas lue
+    monkeypatch.setattr(update, "run_step", update.run_step)    # restaure apres le faux run_step du script
     at = AppTest.from_function(_dialog_script, kwargs={"fail_at": fail_at}, default_timeout=60)
     at.run()
     at.button[0].click().run()
@@ -198,6 +202,27 @@ def test_update_dialog_keeps_step_times_visible(fail_at):
         assert texts.count("done in 30 s") == 3
         assert any(s.label == f"Failed at: {fail_at}" for s in at.status)
         assert at.code[0].value == "boom"
+
+
+def _no_key_dialog_script():
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path.cwd() / "app"))
+    from lib import sidebar
+
+    sidebar._update_dialog()
+
+
+def test_update_dialog_without_key_explains_how_to_get_one(monkeypatch):
+    from streamlit.testing.v1 import AppTest
+    monkeypatch.setattr(update, "fred_key_ok", lambda: False)
+    at = AppTest.from_function(_no_key_dialog_script, default_timeout=60)
+    at.run()
+    assert not at.exception, [e.message for e in at.exception]
+    assert not at.button                                         # rien a lancer sans cle
+    text = " ".join(m.value for m in at.markdown)
+    assert update.FRED_KEY_URL in text and ".env.example" in text
 
 
 @pytest.mark.parametrize("mode", ["dark", "light"])

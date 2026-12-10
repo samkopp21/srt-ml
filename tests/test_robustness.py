@@ -341,6 +341,7 @@ def test_production_model_roundtrip(tmp_path, sample, quick_model):
 
 @pytest.mark.skipif(not (PROD.MODEL_DIR / f"{PROD.PRODUCTION['name']}.json").exists(),
                     reason="lancer srt_ml.production train")
+@pytest.mark.full_data
 def test_production_model_trained_on_published_targets(panel):
     """Le modele sauvegarde : entraine jusqu'a la derniere cible ENTIEREMENT publiee a la date de
     decision du dernier call report, pas au-dela ; ses variables sont celles du catalogue."""

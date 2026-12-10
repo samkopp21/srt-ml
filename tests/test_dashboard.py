@@ -35,6 +35,7 @@ def built(tmp_path_factory) -> Path:
     return out
 
 
+@pytest.mark.full_data
 def test_dashboard_files_build(built):
     from lib import data
     for name in data.REQUIRED:
@@ -246,6 +247,7 @@ def test_pricer_forecasts_and_overrides_survive_page_navigation():
     assert at.session_state["priced_result"].deal.el_year1["re"] == pytest.approx(0.00123)
 
 
+@pytest.mark.full_data
 def test_state_map_defaults_to_bank_median_and_keeps_weighted_option(built, monkeypatch):
     from lib import data
     banks = pd.read_parquet(built / "banks_latest.parquet")

@@ -18,6 +18,7 @@ def decision(q: str) -> pd.Timestamp:
 
 
 # ---------------------------------------------------------------- fuite : troncature
+@pytest.mark.full_data
 @pytest.mark.parametrize("q", ["1999Q4", "2008Q3", "2020Q2"])
 def test_truncation_features(full, q):
     """Les variables d'une ligne t ne changent pas si les donnees s'arretent a la date de decision
@@ -33,6 +34,7 @@ def test_truncation_features(full, q):
         pd.testing.assert_frame_equal(a, b)
 
 
+@pytest.mark.full_data
 @pytest.mark.parametrize("q", ["2008Q3", "2020Q2"])
 def test_truncation_forecast(full, q):
     """La prevision faite en t (tous modeles) est identique avec des donnees tronquees a la date de
@@ -48,6 +50,7 @@ def test_truncation_forecast(full, q):
 
 
 # ---------------------------------------------------------------- trou de 4 trimestres
+@pytest.mark.full_data
 def test_gap_train_rows(full):
     d = full[full["group"] == "toutes"]
     for q in ["2000Q1", "2008Q3", "2020Q2", "2025Q2"]:
@@ -58,6 +61,7 @@ def test_gap_train_rows(full):
         assert tr["quarter"].max() + A.HORIZON <= origin - A.group_lags()[0]
 
 
+@pytest.mark.full_data
 def test_gap_in_saved_forecasts():
     fc = A.load()
     q = fc["quarter"].dt.to_period("Q")
@@ -80,6 +84,7 @@ def test_target_and_naive_by_hand():
     assert A.naive_forecast(known).iloc[0] == pytest.approx(3.5)
 
 
+@pytest.mark.full_data
 def test_naive_real_example(full):
     """Prevision naive en 2009Q1 (toutes banques) = moyenne de CORALACBS 2008Q1..2008Q4 (taux 2009Q1
     pas encore publie a la date de decision) ; realise = moyenne 2009Q2..2010Q1."""
@@ -95,6 +100,7 @@ def test_naive_real_example(full):
 
 
 # ---------------------------------------------------------------- valeurs finies, structure
+@pytest.mark.full_data
 def test_no_infinite(full):
     assert not np.isinf(full.select_dtypes("number").to_numpy(float)).any()
     fc = A.load()
@@ -110,6 +116,7 @@ def test_no_usrec():
     assert "USREC" not in A.fred_ids()
 
 
+@pytest.mark.full_data
 def test_saved_forecasts_structure():
     fc = A.load()
     assert set(fc["group"]) == set(A.GROUPS) and set(fc["model"]) == set(A.MODELS)

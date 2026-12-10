@@ -19,6 +19,7 @@ def snapshots():
     return feature_views.build_snapshots()
 
 
+@pytest.mark.full_data
 def test_catalogue_covers_model_inputs_and_searches_literal_text(snapshots):
     from lib import feature_views as F
     from srt_ml import panel
@@ -33,6 +34,7 @@ def test_catalogue_covers_model_inputs_and_searches_literal_text(snapshots):
     assert catalog.set_index("feature").loc["hpi_growth_yoy", "lag_quarters"] == 1
 
 
+@pytest.mark.full_data
 def test_shap_summaries_reconcile_with_original_5c_weights_and_scope(snapshots):
     from lib import feature_views as F
     from srt_ml import panel
@@ -65,6 +67,7 @@ def test_shap_summaries_reconcile_with_original_5c_weights_and_scope(snapshots):
     assert effect.n_rows.sum() == len(d)
 
 
+@pytest.mark.full_data
 @pytest.mark.parametrize("light", [False, True])
 def test_features_page_filters_change_charts_and_catalogue(snapshots, tmp_path, monkeypatch, light):
     from lib import data

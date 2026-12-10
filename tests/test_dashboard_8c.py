@@ -28,6 +28,7 @@ def test_current_aggregates_and_all_map_scopes_reconcile():
                 assert states.loc[state, 'n_banks'] == len(subset)
 
 
+@pytest.mark.full_data
 def test_funnel_and_panel_control_reconcile_to_sources():
     from lib import data, method
     from srt_ml import panel

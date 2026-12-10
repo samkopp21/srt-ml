@@ -97,8 +97,10 @@ aggregate model (`model_4.md`), validation protocol (`protocol_5.md`), models (`
    **Update data** or run `uv run python scripts/update_all.py` (about 30 to 45 minutes the first time, the
    FDIC history is the longest part). The back-test results of brick 5 are not re-run by this step
    (several hours, see `docs/protocol_5.md`): a fresh copy keeps those shipped in `deploy/`.
-5. Tests: `uv run pytest` (about 10 minutes; most tests read the full local data, so they need step 4
-   and the back-tests).
+5. Tests: `uv run pytest`. In a fresh copy (no `data/raw/`, no `data/processed/`), about 210 tests of the
+   code, `deploy/` and `models/` run (about 1.5 minutes) and the 130 or so tests that read the full data are
+   skipped with the message "full data not available, run the update first". With the full local data
+   (step 4 and the back-tests): 342 tests, about 10 minutes.
 
 ## Updating the data
 

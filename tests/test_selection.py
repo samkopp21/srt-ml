@@ -218,6 +218,7 @@ def test_production_choice_saved_and_used():
                 assert p["factor"] == 1.0
 
 
+@pytest.mark.full_data
 @needs_production
 def test_predict_bank_uses_the_production_choice():
     """predict_bank suit le choix enregistre : JPMorgan (top 100) et une petite banque (hors top 100),

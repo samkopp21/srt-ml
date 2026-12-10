@@ -286,6 +286,7 @@ def test_price_deal_returns_everything():
     assert quick.sensitivities is None and quick.replays is None
 
 
+@pytest.mark.full_data
 @needs_models
 def test_example_deals_with_6c_options():
     deals = PX.example_deals()

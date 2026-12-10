@@ -21,6 +21,7 @@ def jpmorgan():
     return pricing.bank_prediction(628)
 
 
+@pytest.mark.full_data
 def test_known_bank_profile_matches_production(jpmorgan):
     from srt_ml import production
     actual = production.predict_bank(628)
@@ -35,6 +36,7 @@ def test_known_bank_profile_matches_production(jpmorgan):
         assert profile[f"loss_{family}"] == pytest.approx(actual["loss_by_family"][family])
 
 
+@pytest.mark.full_data
 def test_history_rates_and_dates_reconcile(jpmorgan):
     from srt_ml import families
     h = explorer.bank_history(628, jpmorgan["group"])
@@ -107,6 +109,7 @@ def test_missing_peer_data_is_explicit(monkeypatch, tmp_path):
         explorer.bank_history(628, "top100")
 
 
+@pytest.mark.full_data
 def test_real_inactive_bank_uses_old_report_without_hybrid():
     p = pricing.bank_prediction(32633)  # Washington Mutual, last report before failure.
     assert p["quarter"] == "2008-06-30"
