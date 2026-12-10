@@ -138,7 +138,6 @@ def pct(value):
 def render_inputs():
     for f, value in zip(FAMILIES, (60, 30, 10, 0)):
         st.session_state.setdefault(f"mix_{f}", value)
-    UI.section("Deal setup", "USD · annual rates")
     source = st.radio("Loss forecast source", ["FDIC bank", "Manual losses"], horizontal=True, key="loss_source",
                       help=HELP["loss_source"])
     bank, cert, group = None, None, "hors_top100"
@@ -204,7 +203,6 @@ def render_inputs():
         for col, f in zip(st.columns(2, vertical_alignment="bottom"), row):
             col.slider(theme.FAMILY_LABELS[f] + " allocation (%)", 0, 100, key=f"mix_{f}", on_change=rebalance,
                        args=(f,), help=HELP["mix"].format(label=theme.FAMILY_LABELS[f].lower()))
-    shares = {f: st.session_state[f"mix_{f}"] / 100 for f in FAMILIES}
     UI.section("Tranche & return")
     c1, c2, c3 = st.columns(3, vertical_alignment="bottom")
     attach = c1.number_input("Attachment (%)", 0.0, 99.0, 0.0, step=0.5, key="attach", help=HELP["attach"])
@@ -256,15 +254,28 @@ def render_inputs():
                               help=HELP["tail_enabled"])
         floor = c2.number_input("p5 IRR floor (%)", -99.0, 100.0, 0.0, step=1.0, key="irr_floor",
                                 help=HELP["irr_floor"])
-    if attach >= detach:
-        st.error("Detachment must be above attachment.")
+    values = {k: st.session_state[k] for k in INPUT_KEYS if k in st.session_state}
+    problem = input_problem(values, bank)
+    if problem:
+        if problem != NO_BANK:                     # a missing bank forecast is already explained above
+            st.error(problem)
         return None
-    if source == "FDIC bank" and not bank:
-        return None
-    if bank and not override and any(shares[f] > 0 and bank["loss_by_family"][f] is None for f in FAMILIES):
-        st.error("A loan type has no forecast. Enable overrides and enter its expected loss.")
-        return None
-    return deal_from_inputs({k: st.session_state[k] for k in INPUT_KEYS if k in st.session_state}, bank)
+    return deal_from_inputs(values, bank)
+
+
+NO_BANK = "Bank forecast unavailable. Select another bank or use manual losses."
+
+
+def input_problem(v: dict, bank: dict | None) -> str | None:
+    """Why these inputs cannot be priced, or None. Shared by the setup panel and the hidden-panel bar."""
+    if v["attach"] >= v["detach"]:
+        return "Detachment must be above attachment."
+    if v["loss_source"] == "FDIC bank" and not bank:
+        return NO_BANK
+    override = v["loss_source"] == "Manual losses" or v.get("override_losses", False)
+    if bank and not override and any(v[f"mix_{f}"] > 0 and bank["loss_by_family"][f] is None for f in FAMILIES):
+        return "A loan type has no forecast. Enable overrides and enter its expected loss."
+    return None
 
 
 def default_inputs() -> dict:
@@ -467,56 +478,165 @@ def render_results(res, elapsed):
             help=HELP["export"][filename], width="stretch")
 
 
+# Deal setup panel shown or hidden (10/12). A plain session value, not a widget: it survives tab changes
+# and the case study's "Show me" buttons. Hidden, the results take the full width under a compact bar.
+COLLAPSED = "pricer_setup_collapsed"
+DRAWN = "_pricer_setup_drawn"          # the previous pricer run drew the setup widgets (False after a hidden run)
+FAMILY_SHORT = {"re": "RE", "ci": "C&I", "con": "Consumer", "other": "Other"}
+TOGGLE_HELP = {"hide": "Hide the deal setup: the results take the full width. Every input is kept; reopen the "
+                       "panel with Show deal setup.",
+               "show": "Reopen the deal setup panel on the left, with every input as you left it."}
+
+
+def set_collapsed(value: bool) -> None:
+    st.session_state[COLLAPSED] = bool(value)
+
+
+def saved_inputs() -> dict:
+    """Deal inputs while the setup panel is hidden: page defaults, then the saved snapshot (pricer_inputs)."""
+    v = default_inputs()
+    v["bank_cert"] = 21074                          # the panel's default bank
+    v.update(st.session_state.get("pricer_inputs", {}))
+    return v
+
+
+def deal_from_saved(v: dict) -> tuple[PX.Deal | None, dict | None, str | None]:
+    """(deal, bank, problem) of the saved inputs, with no input widget drawn: the same deal and the same
+    checks as the setup panel (loss rates not saved yet = the bank's forecasts, as the panel would set them)."""
+    bank = None
+    if v["loss_source"] == "FDIC bank":
+        try:
+            bank = pricing.bank_prediction(v["bank_cert"])
+        except pricing.LocalDataRequired as exc:
+            return None, None, str(exc)
+        except (KeyError, ValueError, ImportError, OSError):
+            bank = None
+    v = dict(v)
+    for f, fallback in zip(FAMILIES, (0.4, 0.8, 1.5, 0.5)):
+        if f"loss_{f}" not in v:
+            value = bank["loss_by_family"].get(f) if bank else None
+            v[f"loss_{f}"] = float(value if value is not None else fallback)
+    problem = input_problem(v, bank)
+    return (None if problem else deal_from_inputs(v, bank)), bank, problem
+
+
+def deal_recap(v: dict, bank: dict | None) -> str:
+    """The hidden setup in one line (HTML): bank, pool, mix, states, tranche, maturity, yield, coupon."""
+    if v["loss_source"] == "FDIC bank":
+        who = [f"<b>{html.escape(UI.bank_name(bank['name']) if bank else 'Bank unavailable')}</b>",
+               f"CERT {int(v['bank_cert'])}"]
+        if v.get("override_losses"):
+            who.append("losses overridden")
+    else:
+        who = ["<b>Manual losses</b>", theme.GROUP_LABELS[v["manual_group"]].lower()]
+    mix = " / ".join(f"{FAMILY_SHORT[f]} {v[f'mix_{f}']}%" for f in FAMILIES if v[f"mix_{f}"])
+    states = ", ".join(v.get("pool_states") or []) or "default region"
+    coupon = f"coupon {v['coupon']:.2f}%" if v["has_coupon"] else "no coupon proposed"
+    return " · ".join([*who, f"pool <b>${v['pool_amount']:,.0f}m</b>", mix, html.escape(states),
+                       f"tranche <b>{v['attach']:g}–{v['detach']:g}%</b>", f"<b>{v['maturity']} years</b>",
+                       f"required yield {v['required_yield']:g}%", coupon])
+
+
+def run_pricing(deal: PX.Deal) -> None:
+    with st.spinner("Pricing the deal…"):
+        t0 = time.perf_counter()
+        try:
+            result = pricing.price(deal)
+        except (ValueError, KeyError, OSError, ImportError):
+            st.error("Pricing could not complete. Check loss inputs and local model / calibration data.")
+        else:
+            st.session_state["priced_result"] = result
+            st.session_state["pricing_elapsed"] = time.perf_counter() - t0
+            st.session_state["pricing_fingerprint"] = pricing.fingerprint()
+
+
+def render_collapsed_bar() -> PX.Deal | None:
+    """Hidden setup: one bar on top of the full-width results (reopen, deal recap, Price deal)."""
+    # Values typed just before "Hide" are still in the widget state of this run: save them first.
+    st.session_state["pricer_inputs"] = {k: st.session_state[k] for k in INPUT_KEYS if k in st.session_state}
+    v = saved_inputs()
+    deal, bank, problem = deal_from_saved(v)
+    with st.container(horizontal=True, key="pricer_bar", vertical_alignment="center", gap="small"):
+        st.button("Show deal setup", key="pricer_expand", icon=":material/keyboard_double_arrow_right:",
+                  on_click=set_collapsed, args=(False,), help=TOGGLE_HELP["show"])
+        st.html(f"<div class='srt-bar-recap'><span class='srt-bar-tag'>Deal</span>{deal_recap(v, bank)}</div>",
+                width="stretch")
+        price = st.button("Price deal", type="primary", disabled=deal is None, key="price_deal",
+                          icon=":material/play_arrow:", help=HELP["price_deal"])
+    if problem:
+        UI.note(f"<b>Cannot price these inputs</b> · {html.escape(problem)} Open the deal setup to change them.",
+                "alert")
+    if price and deal is not None:
+        run_pricing(deal)
+    return deal
+
+
 def render():
     if not UI.require_data():
         return
-    # Streamlit deletes widget keys when another page is visited. This plain snapshot
-    # retains the user's inputs and avoids replacing bank forecasts with widget minima.
-    for key, value in st.session_state.get("pricer_inputs", {}).items():
-        if key not in st.session_state:
-            st.session_state[key] = value
+    ss = st.session_state
+    # Streamlit deletes widget keys when another page is visited (or when the setup panel is hidden). This
+    # plain snapshot retains the user's inputs and avoids replacing bank forecasts with widget minima.
+    snapshot = ss.get("pricer_inputs", {})
+    for key, value in snapshot.items():
+        if key not in ss:
+            ss[key] = value
+    if ss.get(COLLAPSED, False):
+        ss[DRAWN] = False
+        with st.container(key="pricer_full"):
+            deal = render_collapsed_bar()
+            render_result_area(deal)
+        return
+    if not ss.get(DRAWN, True):
+        # The panel reopens. Values written while it was hidden (the case study's "Show me" buttons) are no
+        # longer "new" for Streamlit, which would then send the widgets' defaults to the browser (backend and
+        # screen would disagree, and the next click would send the defaults back). Writing them again before
+        # the widgets are drawn makes the browser show them.
+        for key, value in snapshot.items():
+            ss[key] = value
+    ss[DRAWN] = True
     left, right = st.columns([1, 2.7], gap="medium")
     with left:
-        with st.container(height=760, border=False, key="pricer_inputs_box"):
+        with st.container(horizontal=True, key="pricer_setup_head", vertical_alignment="center", gap="small"):
+            UI.section("Deal setup", "USD · annual rates")
+            st.button("Hide setup", key="pricer_collapse", icon=":material/keyboard_double_arrow_left:",
+                      on_click=set_collapsed, args=(True,), help=TOGGLE_HELP["hide"])
+        with st.container(height=730, border=False, key="pricer_inputs_box"):
             deal = render_inputs()
         st.session_state["pricer_inputs"] = {k: st.session_state[k] for k in INPUT_KEYS if k in st.session_state}
         if st.button("Price deal", type="primary", width="stretch", disabled=deal is None, key="price_deal",
                      help=HELP["price_deal"]):
-            with st.spinner("Pricing the deal…"):
-                t0 = time.perf_counter()
-                try:
-                    result = pricing.price(deal)
-                except (ValueError, KeyError, OSError, ImportError):
-                    st.error("Pricing could not complete. Check loss inputs and local model / calibration data.")
-                else:
-                    st.session_state["priced_result"] = result
-                    st.session_state["pricing_elapsed"] = time.perf_counter() - t0
-                    st.session_state["pricing_fingerprint"] = pricing.fingerprint()
+            run_pricing(deal)
     with right:
-        res = st.session_state.get("priced_result")
-        if res is None:
-            UI.section("Ready to price")
-            UI.note("Select a bank or enter annual losses, set the pool and tranche, then click <b>Price deal</b>. "
-                    "The default pool is illustrative; it is not an observed securitization.")
-            C.kpi_tiles([C.Tile("Fair coupon", "—", "", "xl", "Expected discounted cash flows", "accent"),
-                         C.Tile("Decision", "Awaiting inputs", "", "s", "Proposed coupon is optional")])
-        elif st.session_state.get("pricing_fingerprint") != pricing.fingerprint():
-            st.warning("Data or model assumptions changed. Click Price deal to refresh the result before viewing analyses or exports.")
-        else:
-            if deal != res.deal:
-                st.warning("Inputs changed. Results and exports show the last priced deal; click Price deal to refresh.")
-            render_results(res, st.session_state["pricing_elapsed"])
-            with UI.about():
-                UI.about_section("How to read this pricing")
-                st.markdown(HOW_TO_READ)
-        saved = st.session_state.get("compared_deals", [])
-        if saved:
-            UI.section("Deal comparison", f"{len(saved)} deals · current session")
-            names = [row.get("Deal") or f"Deal {i + 1}" for i, row in enumerate(saved)]
-            frame = pd.DataFrame([{k: v for k, v in row.items() if k != "Deal"} for row in saved])
-            frame = frame.T.reset_index(names="Metric")
-            frame.columns = ["Metric", *names]
-            UI.html_table(frame)
-            if st.button("Clear comparison", key="clear_comparison", help=HELP["clear_comparison"]):
-                st.session_state["compared_deals"] = []
-                st.rerun()
+        render_result_area(deal)
+
+
+def render_result_area(deal: PX.Deal | None) -> None:
+    """Last priced result (kept until the next Price deal), then the session's deal comparison."""
+    res = st.session_state.get("priced_result")
+    if res is None:
+        UI.section("Ready to price")
+        UI.note("Select a bank or enter annual losses, set the pool and tranche, then click <b>Price deal</b>. "
+                "The default pool is illustrative; it is not an observed securitization.")
+        C.kpi_tiles([C.Tile("Fair coupon", "—", "", "xl", "Expected discounted cash flows", "accent"),
+                     C.Tile("Decision", "Awaiting inputs", "", "s", "Proposed coupon is optional")])
+    elif st.session_state.get("pricing_fingerprint") != pricing.fingerprint():
+        st.warning("Data or model assumptions changed. Click Price deal to refresh the result before viewing analyses or exports.")
+    else:
+        if deal != res.deal:
+            st.warning("Inputs changed. Results and exports show the last priced deal; click Price deal to refresh.")
+        render_results(res, st.session_state["pricing_elapsed"])
+        with UI.about():
+            UI.about_section("How to read this pricing")
+            st.markdown(HOW_TO_READ)
+    saved = st.session_state.get("compared_deals", [])
+    if saved:
+        UI.section("Deal comparison", f"{len(saved)} deals · current session")
+        names = [row.get("Deal") or f"Deal {i + 1}" for i, row in enumerate(saved)]
+        frame = pd.DataFrame([{k: v for k, v in row.items() if k != "Deal"} for row in saved])
+        frame = frame.T.reset_index(names="Metric")
+        frame.columns = ["Metric", *names]
+        UI.html_table(frame)
+        if st.button("Clear comparison", key="clear_comparison", help=HELP["clear_comparison"]):
+            st.session_state["compared_deals"] = []
+            st.rerun()

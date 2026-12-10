@@ -264,6 +264,53 @@ a { color: var(--srt-amber); }
 .srt-tile-sub .up { color: var(--srt-red); } .srt-tile-sub .down { color: var(--srt-green); }
 .srt-tile-sub .flat { color: var(--srt-text); }
 
+/* ---------- SRT pricer: hide / show the deal setup (10/12) ---------- */
+.st-key-pricer_setup_head { gap: 8px !important; flex-wrap: nowrap !important; }
+.st-key-pricer_setup_head .srt-section { margin: 0 !important; }
+.st-key-pricer_collapse [data-testid^="stBaseButton"], .st-key-pricer_expand [data-testid^="stBaseButton"] {
+  background: var(--srt-panel) !important; border: 1px solid var(--srt-amber) !important;
+  color: var(--srt-amber) !important; min-height: 28px !important; padding: 2px 10px 2px 6px !important; white-space: nowrap; }
+.st-key-pricer_collapse [data-testid^="stBaseButton"]:hover, .st-key-pricer_expand [data-testid^="stBaseButton"]:hover {
+  background: var(--srt-panel-2) !important; color: var(--srt-head) !important; border-color: var(--srt-head) !important; }
+.st-key-pricer_collapse [data-testid^="stBaseButton"] *, .st-key-pricer_expand [data-testid^="stBaseButton"] * {
+  color: inherit !important; }
+.stApp .st-key-pricer_collapse [data-testid="stIconMaterial"], .stApp .st-key-pricer_expand [data-testid="stIconMaterial"],
+.stApp .st-key-price_deal [data-testid="stIconMaterial"] { font-size: 1.25rem !important; color: inherit !important; }
+.st-key-pricer_bar { border: 1px solid var(--srt-line); border-left: 2px solid var(--srt-amber); background: var(--srt-panel);
+  padding: 4px 6px 4px 6px; flex-wrap: nowrap !important; }
+.st-key-pricer_bar [data-testid="stElementContainer"] { margin: 0 !important; }
+.st-key-pricer_bar .st-key-price_deal [data-testid^="stBaseButton"] { min-width: 150px; font-weight: 600; }
+.srt-bar-recap { color: var(--srt-muted); font-size: 0.8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-family: var(--srt-mono); padding: 0 4px; }
+.srt-bar-recap b { color: var(--srt-head); font-weight: 500; }
+.srt-bar-tag { font-family: var(--srt-sans); color: var(--srt-head); font-size: 0.7rem; font-weight: 600; letter-spacing: 0.09em;
+  text-transform: uppercase; margin-right: 10px; }
+
+/* ---------- peer position (Bank explorer, 10/12): grey band p10-p90, median tick, amber dot ---------- */
+table.srt-peer { width: 100%%; border-collapse: collapse; font-size: 0.8rem; table-layout: auto; }
+table.srt-peer th { color: var(--srt-muted); font-weight: 500; font-size: 0.64rem; text-transform: uppercase;
+  letter-spacing: 0.07em; text-align: left; padding: 3px 8px; border-bottom: 1px solid var(--srt-line); white-space: nowrap; }
+table.srt-peer td { padding: 9px 8px; border-bottom: 1px solid var(--srt-line-soft); color: var(--srt-text);
+  line-height: 1.25; white-space: nowrap; vertical-align: middle; }
+table.srt-peer .num { text-align: right; font-family: var(--srt-mono); font-variant-numeric: tabular-nums; }
+table.srt-peer td.val { color: var(--srt-head); font-weight: 500; }
+table.srt-peer td.rng { color: var(--srt-muted); font-size: 0.74rem; }
+table.srt-peer td.rng b { color: var(--srt-text); font-weight: 500; }
+table.srt-peer td.bar { width: 34%%; min-width: 120px; }
+table.srt-peer td.pct { color: var(--srt-muted); width: 44px; }
+table.srt-peer td.pct.extreme { color: var(--srt-head); font-weight: 600; }
+table.srt-peer tr:hover td { background: var(--srt-panel-2); }
+.srt-peer-track { position: relative; height: 12px; margin: 0 6px; }
+.srt-peer-track::before { content: ""; position: absolute; left: 0; right: 0; top: 50%%; height: 1px;
+  background: var(--srt-line); }
+.srt-peer-band { position: absolute; top: 2px; height: 8px; background: var(--srt-gray); opacity: 0.38; }
+.srt-peer-med { position: absolute; top: 0; width: 2px; height: 12px; margin-left: -1px; background: var(--srt-text); }
+.srt-peer-dot { position: absolute; top: 1px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%%;
+  background: var(--srt-amber); box-shadow: 0 0 0 1.5px var(--srt-panel); }
+.srt-peer-dot.pinned { border-radius: 0; transform: rotate(45deg) scale(0.85); }
+.srt-peer-foot { color: var(--srt-muted); font-size: 0.72rem; font-family: var(--srt-mono); padding: 2px 2px 0 2px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
 /* ---------- dense tables ---------- */
 table.srt-table { width: 100%%; border-collapse: collapse; font-size: 0.8rem; }
 table.srt-table th { color: var(--srt-muted); font-weight: 500; font-size: 0.66rem; text-transform: uppercase;

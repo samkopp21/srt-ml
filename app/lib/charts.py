@@ -6,9 +6,10 @@ short title top-left + subtitle with the unit, source in small print under the c
 tooltips, direct labels at the end of lines rather than a legend, discreet crisis bands.
 
 Functions (all return a plotly Figure; display it with show(fig)):
-    line_chart, bar_chart, shap_split_bars, histogram_with_markers, crisis_replay, heatmap, choropleth_us
+    line_chart, bar_chart, shap_split_bars, histogram_with_markers, crisis_replay, heatmap, choropleth_us,
+    sparkline_grid (small multiples with the last value above each curve)
     shap_colors (amber = raises the forecast loss, steel blue = lowers it, for any SHAP bar)
-    kpi_tiles  (HTML tiles of key figures, rendered directly)
+    kpi_tiles, peer_position  (HTML: tiles of key figures; a bank against its peers, rendered directly)
 Colours always come from theme.tokens(): amber = highlighted series, grey = reference / benchmark,
 fixed colour per loan family, green only for GO / favourable, red only for alert / wipe-out / crisis.
 """
@@ -443,6 +444,135 @@ def crisis_replay(by_year: pd.DataFrame, replays: pd.DataFrame, lead: bool = Fal
     start = "One year before the loss peak" if lead else "Historical crisis onset"
     return _finish(fig, "Crisis replay", f"{start} · % of initial tranche notional",
                    "Historical segment losses; pricer Monte Carlo paths", height, m)
+
+
+# --------------------------------------------------------------------------------------------
+# Sparklines (small multiples, dense layout 10/12)
+# --------------------------------------------------------------------------------------------
+@dataclass
+class Spark:
+    """One small multiple. frame: columns date, value (sorted by date). unit: '%' or a short word
+    ('index', 'pp'). note: short text printed after the last value (e.g. '+0.30 pp · 1y')."""
+    label: str
+    frame: pd.DataFrame
+    unit: str = "%"
+    decimals: int = 2
+    note: str = ""
+
+
+def sparkline_grid(panels: list[Spark], cols: int = 3, height: int = 200, source: str | None = None,
+                   m: str | None = None) -> go.Figure:
+    """Grid of small line charts sharing the date axis: short label, last value and note above each
+    curve, amber line with a dot on the last point, very discreet axes (3 small y ticks, years on the
+    bottom row only). No title: the page section above names the grid."""
+    from plotly.subplots import make_subplots
+    m = m or theme.mode()
+    t = theme.TOKENS[m]
+    rows = max(1, -(-len(panels) // cols))
+    top, bottom = 28, 30 if source else 17                         # two-line labels above each curve
+    gap = 34 / max(height - top - bottom, 1)                      # room for the next row's labels
+    fig = make_subplots(rows=rows, cols=cols, shared_xaxes=True, horizontal_spacing=0.085,
+                        vertical_spacing=min(gap, 0.5))
+    tick = dict(family=theme.FONT_MONO, size=9, color=t["muted"])
+    for i, p in enumerate(panels):
+        r, c = i // cols + 1, i % cols + 1
+        d = p.frame.dropna(subset=["value"])
+        suffix = "%" if p.unit == "%" else ""
+        unit_txt = "" if p.unit in ("%", "index") else f" {p.unit}"
+        fig.add_trace(go.Scatter(
+            x=d["date"], y=d["value"], mode="lines", line=dict(color=t["amber"], width=1.5), showlegend=False,
+            hovertemplate=f"{html.escape(p.label)}  <b>%{{y:,.{p.decimals}f}}{suffix}</b>{unit_txt}<extra></extra>"),
+            row=r, col=c)
+        if len(d):
+            last = d.iloc[-1]
+            fig.add_trace(go.Scatter(x=[last["date"]], y=[last["value"]], mode="markers", showlegend=False,
+                                     hoverinfo="skip", marker=dict(size=5, color=t["amber"],
+                                                                   line=dict(width=1, color=t["panel"]))),
+                          row=r, col=c)
+            value = f"{last['value']:,.{p.decimals}f}{suffix}{unit_txt}"
+        else:
+            value = "–"
+        n = "" if i == 0 else str(i + 1)
+        fig.add_annotation(
+            xref=f"x{n} domain", yref=f"y{n} domain", x=0, y=1, xanchor="left", yanchor="bottom", yshift=3,
+            showarrow=False, align="left",
+            text=(f"<span style='color:{t['muted']};font-size:9.5px'>{html.escape(p.label.upper())}</span><br>"
+                  f"<span style='font-family:IBM Plex Mono;color:{t['head']};font-size:11.5px'><b>{html.escape(value)}</b>"
+                  "</span>"
+                  + (f"  <span style='font-family:IBM Plex Mono;color:{t['muted']}'>{html.escape(p.note)}</span>"
+                     if p.note else "")),
+            font=dict(family=theme.FONT_SANS, size=10))
+        fig.update_yaxes(nticks=3, tickfont=tick, ticksuffix=suffix, tickformat=f",.{min(p.decimals, 1)}f",
+                         zeroline=False, row=r, col=c)
+    fig.update_xaxes(tickfont=tick, ticks="", showline=True, linecolor=t["line"], nticks=4, tickformat="%Y",
+                     hoverformat="%b %Y")
+    fig.update_layout(hovermode="x unified", showlegend=False)
+    fig = _finish(fig, None, None, None, height, m)
+    fig.update_layout(margin=dict(l=8, r=8, t=top, b=bottom))
+    if source:
+        fig.add_annotation(text=f"Source: {html.escape(source)}", xref="paper", yref="paper", x=0, y=0,
+                           xanchor="left", yanchor="top", yshift=-16, showarrow=False,
+                           font=dict(size=10, color=t["muted"], family=theme.FONT_SANS))
+    return fig
+
+
+# --------------------------------------------------------------------------------------------
+# Peer position (HTML, like the KPI tiles): the bank against its size group, ratio by ratio
+# --------------------------------------------------------------------------------------------
+@dataclass
+class PeerRow:
+    """One ratio: the bank's value, its percentile among peers (0-100), the peers' p10 / median / p90."""
+    label: str
+    value: float
+    percentile: float
+    p10: float
+    median: float
+    p90: float
+    unit: str = "%"
+    decimals: int = 2
+    hint: str = ""                    # tooltip of the label (definition, source)
+
+
+def _peer_scale(r: PeerRow) -> tuple[float, float]:
+    """Axis of one row: the peer band p10-p90 with margins, widened to the bank's value unless that would
+    squeeze the band under a third of the width (the dot is then pinned at the edge)."""
+    w = max(r.p90 - r.p10, 1e-9)
+    lo, hi = r.p10 - 0.35 * w, r.p90 + 0.35 * w
+    if np.isfinite(r.value):
+        lo, hi = max(min(lo, r.value - 0.08 * w), r.p10 - 1.1 * w), min(max(hi, r.value + 0.08 * w), r.p90 + 1.1 * w)
+    return lo, hi
+
+
+def peer_position(rows: list[PeerRow], render: bool = True) -> str:
+    """Dense table: ratio, bank value, peer p10 · median · p90, a thin bar (grey band = p10-p90, tick =
+    median, amber dot = the bank) and the bank's percentile among its peers."""
+    def num(v, r):
+        return "–" if v is None or not np.isfinite(v) else f"{v:,.{r.decimals}f}{'%' if r.unit == '%' else ''}"
+
+    body = []
+    for r in rows:
+        lo, hi = _peer_scale(r)
+        pos = lambda v: float(np.clip(100 * (v - lo) / (hi - lo), 0, 100))       # noqa: E731
+        inside = np.isfinite(r.value) and lo <= r.value <= hi
+        dot = (f"<i class='srt-peer-dot{'' if inside else ' pinned'}' style='left:{pos(r.value):.1f}%'></i>"
+               if np.isfinite(r.value) else "")
+        tip = _plain(f"{r.label}: bank {num(r.value, r)} · peers p10 {num(r.p10, r)}, median {num(r.median, r)}, "
+                     f"p90 {num(r.p90, r)}" + ("" if inside else " · bank outside the drawn range"))
+        pct = "–" if not np.isfinite(r.percentile) else f"{r.percentile:.0f}"
+        extreme = " extreme" if np.isfinite(r.percentile) and (r.percentile >= 90 or r.percentile <= 10) else ""
+        body.append(
+            f"<tr title='{tip}'><td class='lab'><span title='{_plain(r.hint)}'>{html.escape(r.label)}</span></td>"
+            f"<td class='num val'>{num(r.value, r)}</td>"
+            f"<td class='num rng'>{num(r.p10, r)} · <b>{num(r.median, r)}</b> · {num(r.p90, r)}</td>"
+            f"<td class='bar'><div class='srt-peer-track'><i class='srt-peer-band' style='left:{pos(r.p10):.1f}%;"
+            f"width:{max(pos(r.p90) - pos(r.p10), 0.8):.1f}%'></i><i class='srt-peer-med' style='left:{pos(r.median):.1f}%'>"
+            f"</i>{dot}</div></td><td class='num pct{extreme}'>{pct}</td></tr>")
+    out = ("<table class='srt-peer'><thead><tr><th>Ratio</th><th class='num'>Bank</th>"
+           "<th class='num'>Peers p10 · median · p90</th><th>Position · band p10–p90 · tick median</th>"
+           f"<th class='num'>Pctl</th></tr></thead><tbody>{''.join(body)}</tbody></table>")
+    if render:
+        st.html(out)
+    return out
 
 
 # --------------------------------------------------------------------------------------------

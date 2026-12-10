@@ -8,6 +8,51 @@ from lib import charts as C, components, data, theme
 if not components.require_data():
     st.stop()
 
+# Macro trends under the Macro context table (10/12): the series of data/dashboard/macro.parquet only
+# (no BAA-10Y spread there; the 10y-2y Treasury spread is derived from the two cached Treasury series).
+SPARK_YEARS = 10
+SPARK_HEIGHT = 170          # ends with the loss-cycle chart on its left (1920 x 1080)
+SPARK_SERIES = {"UNRATE": "Unemployment", "FEDFUNDS": "Fed funds", "USSTHPI": "House prices",
+                "GS2": "2-year Treasury", "GS10": "10-year Treasury"}
+
+
+def _one_year_change(d: pd.DataFrame, relative: bool) -> str:
+    """Last value against the last observation at least a year older: '+0.30 pp' (rates), '+3.1%' (index)."""
+    last = d.iloc[-1]
+    before = d[d.date <= last.date - pd.DateOffset(years=1)]
+    if before.empty:
+        return ""
+    prior = before.iloc[-1].value
+    if relative:
+        return f"{100 * (last.value / prior - 1):+.1f}%" if prior else ""
+    return f"{last.value - prior:+.2f} pp"
+
+
+def macro_sparks(m: pd.DataFrame) -> list:
+    """Small multiples of the last SPARK_YEARS years: the five cached FRED series and the 10y-2y spread."""
+    wide = m.pivot_table(index="date", columns="series_id", values="value").sort_index()
+    if wide.empty:
+        return []
+    start = wide.index.max() - pd.DateOffset(years=SPARK_YEARS)
+    out = []
+    for sid, label in SPARK_SERIES.items():
+        if sid not in wide:
+            continue
+        d = wide[sid].dropna().rename("value").reset_index()
+        d = d[d.date >= start]
+        if len(d) < 2:
+            continue
+        hpi = sid == "USSTHPI"
+        out.append(C.Spark(label, d, unit="index" if hpi else "%", decimals=1 if hpi else 2,
+                           note=_one_year_change(d, relative=hpi)))
+    if {"GS10", "GS2"} <= set(wide):
+        d = (wide["GS10"] - wide["GS2"]).dropna().rename("value").reset_index()
+        d = d[d.date >= start]
+        if len(d) >= 2:
+            out.append(C.Spark("10y–2y spread", d, unit="pp", decimals=2, note=_one_year_change(d, relative=False)))
+    return out
+
+
 groups = data.group_forecast()
 quarter = pd.Timestamp(groups.iloc[0].quarter).to_period("Q")
 history = data.losses_history()
@@ -49,6 +94,10 @@ with right:
                         "Unit": latest.series_id.map(lambda x: "1980 Q1=100" if x == "USSTHPI" else "%"),
                         "As of": latest.date.dt.strftime("%d %b %Y")})
     components.html_table(tab, {"Value": "{:,.2f}"})
+    sparks = macro_sparks(macro)
+    if sparks:
+        components.section("Macro trends", f"last {SPARK_YEARS} years · FRED · latest value, then its change over 1 year")
+        C.show(C.sparkline_grid(sparks, cols=3, height=SPARK_HEIGHT), key="overview_sparks")
 
 # ---------- row 3: map and macro history side by side ----------
 left, right = st.columns([1.15, 1])
@@ -122,3 +171,7 @@ with components.about():
     components.about_section("Macro")
     st.caption("Monthly unemployment and interest rates; quarterly FHFA house prices. Dates denote the observation "
                "period, not the release date. The latest macro values are context, not a new forecast run.")
+    st.caption(f"Macro trends: the last {SPARK_YEARS} years of the cached FRED series, amber dot = latest value; the "
+               "note gives the change over one year (percentage points for rates, % for the house price index). "
+               "10y–2y = 10-year minus 2-year Treasury yield, computed from the two series; the BAA corporate "
+               "spread is not part of the prepared dashboard data.")

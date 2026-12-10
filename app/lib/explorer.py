@@ -245,10 +245,12 @@ def _render_shap_panel(cert: int, p: dict):
                          help="Which production model to explain: the total-loan forecast or one of the "
                               "four loan-family forecasts.")
     token = (cert, p["quarter"], target, pricing.fingerprint())
-    if c.button("Load local SHAP", key="explorer_explain", width="stretch", icon=":material/insights:",
-                help="Computes, for this bank only, how much each input pushed the raw LightGBM forecast "
-                     "up or down from the model's average. Takes a few seconds the first time. " + SHAP_NOTE):
-        st.session_state["explorer_explanation_request"] = token
+    # on_click (not the button's return value): the request is known before the page runs, so the history
+    # chart on the left can already take the height of the SHAP chart (shap_requested).
+    c.button("Load local SHAP", key="explorer_explain", width="stretch", icon=":material/insights:",
+             on_click=st.session_state.__setitem__, args=("explorer_explanation_request", token),
+             help="Computes, for this bank only, how much each input pushed the raw LightGBM forecast "
+                  "up or down from the model's average. Takes a few seconds the first time. " + SHAP_NOTE)
     if st.session_state.get("explorer_explanation_request") != token:
         components.note("Click <b>Load local SHAP</b> to see which inputs push this bank's forecast up (amber) or "
                         "down (steel blue). " + html.escape(SHAP_NOTE))
@@ -300,6 +302,95 @@ def _render_shap_details(loaded, expanded: bool) -> None:
                                                          "contribution": "SHAP (pp)"})[
                 ["Feature", "Input value", "Unit", "SHAP (pp)"]], {"Input value": "{}", "SHAP (pp)": "{:+.4f}"},
                 max_rows=60)
+
+
+# Peer position (10/12): ratios read from the prepared latest-report files only, never recomputed from
+# data/processed. (column, label, unit, decimals, definition); the first available column of each line is used.
+PEER_RATIOS = [
+    [("nco_rate_4q", "Net charge-offs, last 4Q", "%", 2,
+      "Net charge-offs of the last four quarters / mean gross loans (FDIC call reports)."),
+     ("NTLNLSQR", "Net charge-offs, last quarter", "%", 2,
+      "Net charge-offs of the latest quarter, annualised, / gross loans (FDIC NTLNLSQR).")],
+    [("npl_ratio", "NPL / loans", "%", 2, "Nonaccrual loans + loans 90+ days past due / gross loans (NCLNLS / LNLSGR).")],
+    [("equity_ratio", "Equity / assets", "%", 2, "Total equity / total assets (FDIC EQ / ASSET). Higher = more capital.")],
+    [("loan_growth_yoy", "Loan growth, 1 year", "%", 1,
+      "Gross loans against four quarters earlier, % (missing after a merger).")],
+    [("share_re_cre", "CRE share of loans", "%", 1,
+      "Nonresidential commercial real estate / sum of the four loan-family balances."),
+     ("share_re", "Real-estate share of loans", "%", 1, "Real estate loans / sum of the four loan-family balances.")],
+    [("loss_total", "Forecast loss, next 4Q", "%", 2,
+      "Retained production forecast of net charge-offs over the next four quarters (% of loans).")],
+]
+PEER_FEATURES = ["nco_rate_4q", "loan_growth_yoy", "share_re_cre"]     # from explorer_features.parquet
+PEER_MIN = 10                                                          # fewer peers: no band drawn
+HISTORY_HEIGHT = 330          # loss-history chart, as high as the SHAP header + note + peer panel on its right
+PEER_PANEL_HEIGHT = 288       # added to it while the SHAP chart sits above the peer panel (1920 x 1080)
+
+
+def shap_requested(cert: int, p: dict) -> bool:
+    """The local SHAP chart will be drawn in this run (same test as _render_shap_panel)."""
+    target = st.session_state.get("explorer_shap_target", "total")
+    return st.session_state.get("explorer_explanation_request") == (cert, p["quarter"], target, pricing.fingerprint())
+
+
+def _peer_frame() -> pd.DataFrame:
+    """banks_latest with the few model inputs of explorer_features (same banks, same report date)."""
+    b = data.banks_latest()
+    path = data.DASH / "explorer_features.parquet"
+    if path.exists():
+        f = data.table("explorer_features.parquet")
+        cols = [c for c in PEER_FEATURES if c in f.columns and c not in b.columns]
+        if cols:
+            b = b.merge(f[["CERT", "REPDTE", *cols]], on=["CERT", "REPDTE"], how="left", validate="one_to_one")
+    return b
+
+
+def peer_rows(cert: int, quarter, group: str) -> dict | None:
+    """The bank against the banks of its size group in the model domain, same call report.
+    Returns None when the bank is not in the latest-report file; else {rows: [C.PeerRow], n_peers,
+    missing: labels of ratios unavailable for this bank, in_domain}."""
+    b = _peer_frame()
+    q = pd.Timestamp(quarter)
+    me = b[b["CERT"].eq(int(cert)) & b["REPDTE"].eq(q)]
+    if me.empty:
+        return None
+    me = me.iloc[0]
+    peers = b[b["group"].eq(group) & b["REPDTE"].eq(q) & b["in_total"].fillna(False).astype(bool)
+              & b["CERT"].ne(int(cert))]
+    rows, missing = [], []
+    for options in PEER_RATIOS:
+        spec = next((o for o in options if o[0] in b.columns and peers[o[0]].notna().sum() >= PEER_MIN), None)
+        if spec is None:
+            continue                                      # ratio absent from the prepared files: row removed
+        col, label, unit, decimals, hint = spec
+        value = pd.to_numeric(pd.Series([me[col]]), errors="coerce").iloc[0]
+        if pd.isna(value):
+            missing.append(label)
+            continue
+        v = pd.to_numeric(peers[col], errors="coerce").dropna().to_numpy(dtype=float)
+        pct = 100 * ((v < value).sum() + 0.5 * (v == value).sum()) / len(v)
+        p10, med, p90 = np.quantile(v, [0.1, 0.5, 0.9])
+        rows.append(C.PeerRow(label, float(value), float(pct), float(p10), float(med), float(p90), unit,
+                              decimals, hint))
+    return {"rows": rows, "n_peers": len(peers), "missing": missing,
+            "in_domain": bool(me.get("in_total")) if pd.notna(me.get("in_total")) else False}
+
+
+def _render_peer_panel(cert: int, p: dict) -> None:
+    group = GROUPS.get(p["group"], "size group")
+    components.section("Peer position", f"vs {group.lower()} in the model domain · same call report")
+    peer = peer_rows(cert, p["quarter"], p["group"])
+    if peer is None or not peer["rows"]:
+        components.note("Peer position is prepared for banks of the latest call report only.")
+        return
+    C.peer_position(peer["rows"])
+    foot = [f"{peer['n_peers']:,} peers · {data.fmt_quarter(str(pd.Timestamp(p['quarter']).date()))}",
+            "pctl = share of peers below the bank", "amber dot = this bank"]
+    if peer["missing"]:
+        foot.append("not reported for this bank: " + ", ".join(peer["missing"]).lower())
+    if not peer["in_domain"]:
+        foot.append("bank outside the model domain")
+    st.html(f"<div class='srt-peer-foot'>{html.escape(' · '.join(foot))}</div>")
 
 
 def _short(text: str) -> str:
@@ -398,7 +489,9 @@ def render() -> None:
                                     subtitle="Quarterly net charge-offs × 4 / quarter-end gross loans · %",
                                     y_title="Annualized loss rate (%)",
                                     source="FDIC observed quarterly losses; size-group aggregates",
-                                    crises=True, end_labels=False, height=330), key="explorer_history")
+                                    crises=True, end_labels=False,
+                                    height=HISTORY_HEIGHT + (PEER_PANEL_HEIGHT if shap_requested(cert, p) else 0)),
+                       key="explorer_history")
                 if plotted["peer_rate"].isna().any():
                     st.warning("Size-group losses are unavailable for some report dates; gaps are left empty.")
                 history_note = (f"Comparison uses the bank's latest size group ({group.lower()}) for the whole chart. "
@@ -409,7 +502,8 @@ def render() -> None:
         except (FileNotFoundError, ValueError) as exc:
             st.warning(str(exc))
     with right:
-        loaded = _render_shap_panel(cert, p)
+        loaded = _render_shap_panel(cert, p)          # SHAP on request, on top
+        _render_peer_panel(cert, p)                   # peer position always shown, under it
 
     # ---------- tables and loan mix ----------
     t1, t2, t3 = st.columns([1.35, 1, 0.95])
@@ -464,6 +558,13 @@ def render() -> None:
         if history_note:
             components.about_section("Loss history")
             st.caption(history_note)
+        components.about_section("Peer position")
+        st.caption("Each ratio of the bank against the banks of its size group in the model domain, on the same call "
+                   "report: grey band = 10th to 90th percentile of the peers, tick = median, amber dot = this bank "
+                   "(a diamond at the edge when the bank lies far outside the band). Pctl = share of peers with a "
+                   "lower value; a higher equity ratio means more capital, higher values of the other ratios mean "
+                   "more risk. Values come from the prepared latest-report files; a ratio missing for the bank is "
+                   "left out. Older reports have no peer view.")
         components.about_section("Local SHAP")
         st.caption(SHAP_NOTE + " Amber bars raise the forecast loss, steel blue bars lower it; the details expander "
                "gives the bridge to the retained forecast and every input.")
