@@ -5,7 +5,8 @@ Run from the project folder:
 (`uv run streamlit run app/main.py` also works where Windows Smart App Control does not block streamlit.exe)
 
 This file runs before every page: page config, theme (CSS of the current mode), top navigation,
-fixed header strip and permanent sidebar. The Welcome tab is the landing tab (default page, served at /):
+fixed header strip and sidebar (closed when the app opens since 10/12 evening; the >> button opens it).
+The Welcome tab is the landing tab (default page, served at /):
 a short video introduction of 2 min 20 (app/static/, server.enableStaticServing in .streamlit/config.toml), then
 the guided case study (brick 8e); the tabs it opens show a small "Case study · step N of 6" strip under
 the header. Online (no data/raw, see lib/data.py) it reads the light
@@ -26,7 +27,7 @@ if importlib.util.find_spec("srt_ml") is None:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 st.set_page_config(page_title="SRT·ML · Credit Risk Desk", page_icon=":material/stacked_bar_chart:",
-                   layout="wide", initial_sidebar_state="expanded")
+                   layout="wide", initial_sidebar_state="collapsed")
 
 from lib import case_study, components, data, sidebar, theme  # noqa: E402  (after set_page_config)
 

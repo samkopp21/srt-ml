@@ -391,13 +391,15 @@ def render() -> None:
     mix = " / ".join(f"{p['mix'][k]}% {pricing.FAMILY_LABELS[k] if k != 're' else 'real estate'}"
                      for k in FAMILIES if p["mix"].get(k))
     tranche_usd = (p["detach"] - p["attach"]) / 100 * p["pool_amount"]
-    # Welcome layout (10/12): the situation, then the three tiles under it, full width; the tiles show their
-    # whole sub-label (no "…"), so the former one-line deal summary under them would only repeat the third tile.
+    # Welcome layout (10/12): the situation, then the two bank tiles under it, full width (half each). The
+    # deal tile was removed on 10/12 evening: its key terms (tranche, maturity) are in the situation text, the
+    # full deal (mix, tranche in $, required yield) in About this view.
     UI.note(
         "<b class='srt-case-title'>Which deal would you do?</b> "
         "You run a fund that buys <b>significant risk transfer</b> (SRT) tranches from banks. "
-        f"Two smaller banks each offer you the <b>first-loss tranche</b> of a ${p['pool_amount']:,.0f}m loan pool "
-        "with the same structure; you can take only one. "
+        f"Two smaller banks each offer you the <b>first-loss tranche</b> ({p['attach']:g}–{p['detach']:g}%, "
+        f"{p['maturity']} years) of a ${p['pool_amount']:,.0f}m loan pool with the same structure; you can take "
+        "only one. "
         f"Bank A pays more: <b>{_pct(a['coupon'])}</b> a year against <b>{_pct(b['coupon'])}</b> for bank B.",
         "warn")
     C.kpi_tiles([
@@ -405,9 +407,6 @@ def render() -> None:
                f"Offered coupon · {a['state']} · {a['region']}", "accent"),
         C.Tile(f"Bank B · {b['name']}", f"{100 * b['coupon']:.2f}", "%", "l",
                f"Offered coupon · {b['state']} · {b['region']}"),
-        C.Tile("Same deal for both", f"{p['attach']:g}–{p['detach']:g}", "%", "m",
-               f"First-loss tranche (${tranche_usd:,.0f}m) of a ${p['pool_amount']:,.0f}m pool · {mix} · "
-               f"{p['maturity']} years · required yield {p['required_yield']:g}%"),
     ])
     with UI.about():
         UI.about_section("How the case study works")

@@ -5,11 +5,15 @@
   au-dessus de « Save this deal », panneau deplie comme replie ; la tuile Decision porte un repere
   (« ⚠ n guardrail(s) ↓ », lien vers les garde-fous) seulement s'il y a au moins une alerte ;
 - aucune mention de Yahoo Finance / KRE / SPY / HYG sur les pages (la ligne de couverture est retiree
-  a l'affichage, meme si un instantane ancien la contient encore, et n'est plus produite).
+  a l'affichage, meme si un instantane ancien la contient encore, et n'est plus produite) ;
+- barre laterale fermee a l'ouverture de l'appli (un seul set_page_config, initial_sidebar_state="collapsed") ;
+- cas pratique de Welcome : deux tuiles (banque A, banque B), plus de tuile « Same deal for both » ; tranche
+  et duree dans le paragraphe « Which deal would you do? ».
 """
 
 from __future__ import annotations
 
+import ast
 import re
 import sys
 from pathlib import Path
@@ -257,3 +261,40 @@ def test_theme_styles_the_flag_and_the_anchor():
     assert ".srt-guard-line { scroll-margin-top" in css and ".srt-guard-line:target" in css
     assert ".st-key-pricer_risk" in css
     assert not re.search(r"<\s*/?\s*[a-zA-Z]", css)                    # no HTML tag in the CSS (8d rule)
+
+
+# --------------------------------------------------------------------------------------------
+# Sidebar closed when the app opens; Welcome case study with two tiles
+# --------------------------------------------------------------------------------------------
+def _page_config_calls(path: Path) -> list[ast.Call]:
+    tree = ast.parse(path.read_text(encoding="utf-8-sig"))           # some page files start with a BOM
+    return [n for n in ast.walk(tree) if isinstance(n, ast.Call) and getattr(n.func, "attr", "") == "set_page_config"]
+
+
+def test_sidebar_is_closed_when_the_app_opens():
+    """One page config, in main.py, with the sidebar collapsed: no page or helper can reopen it by a second
+    set_page_config (checked in a browser on 10/12: navigation, Show me, Back to case study, ?theme=light
+    keep it closed; once opened by the user, Light mode, Update data and navigation keep it open)."""
+    calls = {path.relative_to(APP).as_posix(): _page_config_calls(path) for path in APP.rglob("*.py")}
+    calls = {name: found for name, found in calls.items() if found}
+    assert list(calls) == ["main.py"] and len(calls["main.py"]) == 1, calls
+    keywords = {k.arg: k.value for k in calls["main.py"][0].keywords}
+    assert ast.literal_eval(keywords["initial_sidebar_state"]) == "collapsed"
+    assert ast.literal_eval(keywords["layout"]) == "wide"
+
+
+@needs_dash
+@pytest.mark.parametrize("light", [False, True])
+def test_case_study_shows_two_bank_tiles_and_the_deal_terms_in_the_text(light):
+    from lib import case_study
+    at = _app(light=light)                                            # landing tab: Welcome
+    bodies = [h.proto.body for h in at.get("html")]
+    tiles = [b for b in bodies if "srt-tiles" in b and "Bank A ·" in b]
+    assert len(tiles) == 1, tiles
+    assert tiles[0].count("class='srt-tile ") == 2 and "Bank B ·" in tiles[0]
+    assert "Same deal for both" not in " ".join(bodies)
+    assert "grid-template-columns:1.25fr 1.25fr" in tiles[0]           # two equal halves of the width
+    p = case_study.pair()
+    situation = next(b for b in bodies if "Which deal would you do?" in b)
+    assert f"({p['attach']:g}–{p['detach']:g}%, {p['maturity']} years)" in situation
+    assert f"${p['pool_amount']:,.0f}m loan pool" in situation

@@ -44,3 +44,14 @@ Mesures (1920 x 1080, EagleBank, pool 150 M$ par défaut, 3 garde-fous : Consume
 - Bandeau du haut (nom de l'onglet, « About this view », dates) : il n'est en fait PAS collant. En Streamlit 1.67 son parent (stLayoutWrapper) ne fait que 44 px de haut, donc `position: sticky` n'a pas d'effet et le bandeau défile avec la page. Constaté pendant le contrôle du repère, antérieur à ces retouches, non corrigé (hors demande).
 - Le clic sur le repère ajoute `#srt-guardrails` à l'adresse : un rechargement de la page redescend aux garde-fous.
 - Update data (local seulement) : l'étape « Market prices » et la phrase « download the missing FRED / FDIC / market data » restent, car le pipeline télécharge toujours les prix. Le README (tableau des sources) cite encore Yahoo Finance / KRE / SPY / HYG « set aside » : hors dashboard, non modifié.
+
+## Retouches 10/12 soir (suite)
+
+**Barre latérale fermée au démarrage.** `app/main.py` : `st.set_page_config(..., initial_sidebar_state="collapsed")` (modification faite à la main par Sam, seule différence du fichier ; docstring mise à jour). Contrôle dans Edge (1920 x 1080) : à l'ouverture la barre est fermée (hors écran) ; elle le reste après la navigation par onglets, un « Show me » du cas pratique, « Back to case study » et `?theme=light` ; ouverte avec le bouton >>, elle reste ouverte après Light mode, l'ouverture puis la fermeture du dialogue Update data et un changement d'onglet ; refermée avec <<, elle reste fermée, y compris après un rechargement de la page. Test : un seul `set_page_config` dans `app/`, celui de main.py, avec `initial_sidebar_state="collapsed"` (lecture du code, AppTest ne voit pas l'état de la barre).
+
+**Cas pratique : tuile « Same deal for both » retirée.** Restent les tuiles Bank A (14.25 %) et Bank B (13.00 %), chacune la moitié de la largeur (549 px en 1920). Les termes clés du deal sont dans le paragraphe « Which deal would you do? » : « the first-loss tranche (0–8%, 5 years) of a $300m loan pool » ; le détail complet (répartition 80 / 20, tranche de 24 M$, rendement exigé 10 %) reste dans « About this view ». Test : deux tuiles, plus de « Same deal for both », tranche et durée dans le paragraphe (sombre et clair). Captures `docs/figures/welcome_case_{dark,light}.png` refaites (barre latérale fermée : la colonne est centrée sur toute la largeur).
+
+**Tests.** Tests du dashboard seulement (`tests/test_dashboard*.py`, `tests/test_fresh_copy.py`) : 165 passés, 1 échec du nouveau test corrigé (un fichier de page commence par un BOM : lecture en `utf-8-sig`), puis `tests/test_dashboard_retouches_soir.py` 16/16. Suite complète non relancée (affichage seulement).
+
+**À savoir.** L'adresse `/welcome` affiche le message Streamlit « Page not found » puis la page d'accueil : la page par défaut est servie à `/` (comportement de Streamlit, antérieur). Les captures `welcome_top_*.png` montrent encore la barre latérale ouverte (non refaites).
+
