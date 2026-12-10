@@ -12,10 +12,14 @@ Ce que fait le script (criteres detailles dans docs/case_study.md, qu'il ecrit) 
    entreprises (C&I) dans le domaine avec des previsions positives, encours bruts de 1 a 8 Md$,
    portefeuille de banque regionale classique (immobilier 60-90 %, C&I 8-35 %, consommation + autres
    <= 15 %), nom lisible (pas de mot abrege ou tronque), siege dans un des 50 Etats ou DC.
-2. Banque A : decile le plus risque de son groupe (predict_bank, top_decile) ; explication SHAP claire :
-   les 3 plus fortes contributions qui POUSSENT la prevision vers le haut sont des variables bancaires
-   parlantes (qualite du credit, pertes passees, capital, rentabilite, croissance) et pesent au moins
-   la moitie de toutes les contributions positives.
+2. Banque A : decile le plus risque de son groupe (predict_bank, top_decile) ; RISQUEE SUR L'ANNEE (decision
+   Sam du 10/12) : au moins une des variables annuelles provision_rate_4q, nco_rate_4q, npl_ratio dans les
+   10 % les plus hautes des banques hors top 100 du trimestre ; explication SHAP claire et ANNUELLE : les 3
+   plus fortes contributions qui POUSSENT la prevision vers le haut sont des variables bancaires parlantes
+   (qualite du credit, pertes passees, capital, rentabilite, croissance) et pesent au moins la moitie de
+   toutes les contributions positives ; la plus forte et au moins 2 des 3 sont des variables annuelles
+   (CS.ANNUAL_VARS) ; les variables annuelles pesent plus que celles du dernier trimestre (provision_rate,
+   nco_rate_q).
 3. Banque B : parmi les 15 % les plus sures de son groupe (rang de risque).
 4. Paires : taille comparable (encours bruts dans un rapport <= 2,5), repartition immobilier / C&I
    de chaque banque a moins de 12 points de celle du pool. Deal IDENTIQUE pour A et B : pool de
@@ -24,10 +28,11 @@ Ce que fait le script (criteres detailles dans docs/case_study.md, qu'il ecrit) 
 5. Coupons proposes (pas de 0,25 point) : B = coupon juste + 0,50 a 0,75 point (GO) ; A = coupon juste
    - 1,00 a 1,25 point (NO-GO), plafonne a 16 % ; il faut 10 % <= coupons <= 16 %, A >= B + 1 point et une
    marge de A >= -250 pb (ecart net mais pas caricatural ; marges assez larges pour resister a une mise a
-   jour trimestrielle des previsions). Rejeu 2007-2011 : perte de la tranche A au
-   moins 25 points au-dessus de B.
-6. Score (pour classer) : clarte SHAP + ecart de rejeu + ecart de rang - ecart de taille. On garde les
-   3 meilleures paires avec des banques A differentes, et des banques B differentes quand c'est possible.
+   jour trimestrielle des previsions). Rejeu 2007-2011 (rejeu par banque, defaut du pricer depuis le
+   10/12 : il part de la prevision de chaque banque) : perte de la tranche A au moins 25 points au-dessus de B.
+6. Score (pour classer) : clarte SHAP + part annuelle du SHAP + ecart de rejeu + ecart de rang - ecart de
+   taille. On garde les 3 meilleures paires avec des banques A differentes, et des banques B differentes
+   quand c'est possible.
 
 Tout est calcule avec les fonctions du dashboard (app/lib/case_study.py : memes deals, meme cache,
 memes previsions) : les chiffres sont ceux que l'onglet affichera.
@@ -76,9 +81,22 @@ def feature_groups() -> dict:
     return {k: v["group"] for k, v in cfg["features"].items()}
 
 
+def annual_percentiles() -> pd.DataFrame:
+    """Percentile of each annual variable among all smaller (hors top 100) banks of the latest quarter."""
+    f = data.table("explorer_features.parquet")
+    f = f[f["REPDTE"].eq(f["REPDTE"].max()) & ~f["top100"].astype(bool)]
+    out = pd.DataFrame({"CERT": f["CERT"].to_numpy()})
+    for v in CS.ANNUAL_VARS:
+        out[f"pct_{v}"] = f[v].rank(pct=True).to_numpy()
+        out[f"val_{v}"] = f[v].to_numpy()
+    return out
+
+
 def universe() -> pd.DataFrame:
     b = data.banks_latest().copy()
     b = b[b["REPDTE"].eq(b["REPDTE"].max()) & b["group"].eq("hors_top100") & b["in_total"].fillna(False)]
+    b = b.merge(annual_percentiles(), on="CERT", how="left")
+    b["annual_pct"] = b[[f"pct_{v}" for v in CS.ANNUAL_VARS]].max(axis=1)
     b["loans_bn"] = b["LNLSGR"] / 1e6
     b["re_split"] = 100 * b["share_re"] / (b["share_re"] + b["share_ci"])
     keep = (b["loans_bn"].between(*LOANS_BN) & b["share_re"].between(60, 90) & b["share_ci"].between(8, 35)
@@ -92,8 +110,12 @@ def shap_clarity(row, groups: dict) -> dict:
     c = expl["contributions"]
     pos = c[c["contribution"] > 0].sort_values("contribution", ascending=False)
     top = pos.head(3)
-    return {"clarity": float(top["contribution"].sum() / pos["contribution"].sum()) if len(pos) else 0.0,
+    total = float(pos["contribution"].sum()) if len(pos) else 0.0
+    share = (lambda names: float(pos[pos["feature"].isin(names)]["contribution"].sum() / total) if total else 0.0)
+    return {"clarity": float(top["contribution"].sum() / total) if total else 0.0,
             "top3_speaking": bool(len(top) == 3 and top["feature"].map(groups).isin(SPEAKING_GROUPS).all()),
+            "annual_top": CS.annual_drivers([{"feature": n} for n in top["feature"]]),
+            "annual_share": share(CS.ANNUAL_VARS), "quarter_share": share(CS.QUARTER_VARS),
             "top3": ", ".join(top["feature"])}
 
 
@@ -118,8 +140,10 @@ def fair(p: dict, side: str) -> dict:
         d = CS.deal(p, side).replace(coupon=None)
         res = pricing.price(d)
         gfc = pricing.crisis_replays(d).set_index("scenario").loc["gfc"]
+        old = pricing.crisis_replays(d, base="segment").set_index("scenario").loc["gfc"]
         _PRICED[key] = {"fair": res.fair_coupon, "warnings": list(res.warning_codes),
-                        "tranche_el": res.tranche["mean"], "gfc": float(gfc["tranche_loss"])}
+                        "tranche_el": res.tranche["mean"], "gfc": float(gfc["tranche_loss"]),
+                        "gfc_segment": float(old["tranche_loss"]), "relative_risk": float(gfc["relative_risk"])}
     return _PRICED[key]
 
 
@@ -140,8 +164,11 @@ def search() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     t0 = time.time()
     clar = pd.DataFrame([shap_clarity(r, groups) for r in a.itertuples()], index=a.index)
     a = a.join(clar)
-    a = a[a["top3_speaking"] & a["clarity"].ge(0.5)]
-    print(f"univers {len(u)} banques ; A possibles {len(a)} (SHAP {time.time() - t0:.0f} s) ; B possibles {len(b)}")
+    n_decile = len(a)
+    a = a[a["top3_speaking"] & a["clarity"].ge(0.5) & a["annual_pct"].ge(0.90) & a["annual_top"]
+          & (a["annual_share"] > a["quarter_share"])]
+    print(f"univers {len(u)} banques ; decile le plus risque {n_decile} ; A possibles {len(a)} "
+          f"(SHAP {time.time() - t0:.0f} s) ; B possibles {len(b)}")
     rows = []
     for ra in a.itertuples():
         for rb in b.itertuples():
@@ -157,13 +184,17 @@ def search() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
             gap = fa["gfc"] - fb["gfc"]
             if coupons is None or gap < 0.25:
                 continue
-            score = 2 * ra.clarity + gap + (ra.pct_group - rb.pct_group) - 0.3 * abs(math.log(ratio))
+            score = 2 * ra.clarity + ra.annual_share + gap + (ra.pct_group - rb.pct_group) - 0.3 * abs(math.log(ratio))
             rows.append({"cert_a": ra.CERT, "name_a": UI.bank_name(ra.NAME), "st_a": ra.STALP, "cert_b": rb.CERT,
                          "name_b": UI.bank_name(rb.NAME), "st_b": rb.STALP, "loans_a": ra.loans_bn,
                          "loans_b": rb.loans_bn, "rank_a": int(ra.rank_group), "rank_b": int(rb.rank_group),
                          "n_group": int(ra.n_group), "mix_re": mix["re"], "fair_a": fa["fair"], "fair_b": fb["fair"],
                          "coupon_a": coupons[0], "coupon_b": coupons[1], "gfc_a": fa["gfc"], "gfc_b": fb["gfc"],
-                         "clarity": ra.clarity, "top3": ra.top3, "score": score})
+                         "gfc_old_a": fa["gfc_segment"], "gfc_old_b": fb["gfc_segment"],
+                         "rr_a": fa["relative_risk"], "rr_b": fb["relative_risk"],
+                         "clarity": ra.clarity, "annual_share": ra.annual_share, "top3": ra.top3,
+                         "annual": " ; ".join(f"{v} {getattr(ra, 'val_' + v):.2f} % (centile {100 * getattr(ra, 'pct_' + v):.0f})"
+                                              for v in CS.ANNUAL_VARS), "score": score})
     pairs = pd.DataFrame(rows).sort_values("score", ascending=False)
     print(f"paires admissibles {len(pairs)} ({time.time() - t0:.0f} s)")
     best, used_a, used_b = [], set(), set()
@@ -213,9 +244,13 @@ def write_doc(u: pd.DataFrame, pairs: pd.DataFrame, top: pd.DataFrame, cfg: dict
         "portefeuille classique de banque régionale (immobilier 60-90 %, C&I 8-35 %, consommation + autres "
         "≤ 15 %), nom lisible (aucun mot abrégé ou tronqué), siège dans un des 50 États ou DC : "
         f"**{len(u)} banques**.",
-        "- **Banque A** : décile le plus risqué de son groupe selon `predict_bank` ; SHAP clair : les 3 plus "
-        "fortes contributions à la hausse sont des variables bancaires parlantes (qualité du crédit, pertes "
-        "passées, capital, rentabilité, croissance) et font au moins la moitié des contributions positives.",
+        "- **Banque A** : décile le plus risqué de son groupe selon `predict_bank` ; **risquée sur l'année** "
+        "(décision du 10/12) : provisions sur 4 trimestres (`provision_rate_4q`), pertes sur 4 trimestres "
+        "(`nco_rate_4q`) ou prêts non performants (`npl_ratio`) dans les 10 % les plus hauts des banques hors "
+        "top 100 ; SHAP clair : les 3 plus fortes contributions à la hausse sont des variables bancaires "
+        "parlantes et font au moins la moitié des contributions positives ; la plus forte et au moins 2 des 3 "
+        "sont ces variables annuelles, qui pèsent plus que celles du seul dernier trimestre (`provision_rate`, "
+        f"`nco_rate_q`). Banques du décile le plus risqué dans l'univers : {int(u['top_decile'].astype(bool).sum())}.",
         "- **Banque B** : parmi les 15 % les plus sûres de son groupe.",
         "- **Paire** : encours dans un rapport ≤ 2,5 ; répartition immobilier / C&I de chaque banque à moins "
         "de 12 points de celle du pool ; aucun avertissement du pricer sauf « décile le plus risqué » pour A.",
@@ -225,15 +260,19 @@ def write_doc(u: pd.DataFrame, pairs: pd.DataFrame, top: pd.DataFrame, cfg: dict
         "- **Coupons** (pas de 0,25 point) : B = coupon juste + 0,50 à 0,75 point (GO) ; A = coupon juste − 1 "
         "à 1,25 point (NO-GO), plafonné à 16 % ; 10 % ≤ coupons ≤ 16 %, A ≥ B + 1 point, marge de A ≥ −250 pb. "
         "Marges assez larges pour résister à une mise à jour trimestrielle des prévisions.",
-        "- **Rejeu 2007-2011** : perte de la tranche A au moins 25 points au-dessus de celle de B.",
-        "- **Classement** : 2 × clarté SHAP + écart de rejeu + écart de rang (percentile) − 0,3 × |log(rapport "
+        "- **Rejeu 2007-2011** (rejeu par banque, défaut du pricer depuis le 10/12 : multiples de crise de la "
+        "région × perte attendue du pool, qui part de la prévision de la banque) : perte de la tranche A au moins "
+        "25 points au-dessus de celle de B.",
+        "- **Classement** : 2 × clarté SHAP + part annuelle du SHAP + écart de rejeu + écart de rang (percentile) "
+        "− 0,3 × |log(rapport "
         f"de taille)| ; 3 paires avec des banques A différentes (et B différentes si possible). Paires admissibles : **{len(pairs)}**.",
         "",
         "## Trois paires candidates",
         "",
         "| # | Banque A (rang) | Banque B (rang) | Encours A / B (Md$) | Pool immo / C&I | Coupon juste A / B "
-        "| Coupon proposé A / B | Marge A / B (pb) | Rejeu 2007-11 A / B | Clarté SHAP A |",
-        "|---|---|---|---|---|---|---|---|---|---|",
+        "| Coupon proposé A / B | Marge A / B (pb) | Rejeu 2007-11 A / B (ancien rejeu) | Risque relatif A / B "
+        "| Clarté SHAP A (part annuelle) |",
+        "|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for i, r in enumerate(top.itertuples(), 1):
         lines.append(
@@ -241,11 +280,18 @@ def write_doc(u: pd.DataFrame, pairs: pd.DataFrame, top: pd.DataFrame, cfg: dict
             f"| {r.name_b} ({r.st_b}, {r.rank_b}/{r.n_group}) | {r.loans_a:.2f} / {r.loans_b:.2f} "
             f"| {r.mix_re} / {100 - r.mix_re} | {_pct(r.fair_a)} / {_pct(r.fair_b)} "
             f"| {r.coupon_a:.2f} % / {r.coupon_b:.2f} % | {100 * (r.coupon_a - 100 * r.fair_a):+.0f} / "
-            f"{100 * (r.coupon_b - 100 * r.fair_b):+.0f} | {r.gfc_a:.0%} / {r.gfc_b:.0%} | {r.clarity:.0%} |")
+            f"{100 * (r.coupon_b - 100 * r.fair_b):+.0f} | {r.gfc_a:.0%} / {r.gfc_b:.0%} ({r.gfc_old_a:.0%} / "
+            f"{r.gfc_old_b:.0%}) | {r.rr_a:.2f} / {r.rr_b:.2f} | {r.clarity:.0%} ({r.annual_share:.0%}) |")
     lines += [
         "",
         "Variables SHAP des banques A (3 plus fortes contributions à la hausse) : "
         + " ; ".join(f"paire {i} : {r.top3}" for i, r in enumerate(top.itertuples(), 1)) + ".",
+        "",
+        "Variables annuelles des banques A (valeur, centile parmi les banques hors top 100) : "
+        + " ; ".join(f"paire {i} : {r.annual}" for i, r in enumerate(top.itertuples(), 1)) + ".",
+        "",
+        "Risque relatif = perte attendue du pool en année 1 (prévision de la banque) / perte de long terme du "
+        "segment ; ancien rejeu = `replay_base=\"segment\"` (perte de long terme du segment, sans la prévision).",
         "",
         f"## Paire retenue : {a['name']} ({a['state']}) contre {b['name']} ({b['state']})",
         "",
@@ -262,10 +308,12 @@ def write_doc(u: pd.DataFrame, pairs: pd.DataFrame, top: pd.DataFrame, cfg: dict
         f"**{b['verdict']}** ({b['margin_bp']:+.0f} pb).",
         f"- Perte attendue de la tranche : A {a['tranche_el']:.1%}, B {b['tranche_el']:.1%} ; effacement : "
         f"A {a['wipeout']:.1%}, B {b['wipeout']:.1%}.",
-        f"- Rejeu 2007-2011 (départ 2007) : tranche A {a['gfc_tranche_loss']:.0%} (TRI {a['gfc_irr']:.1%}), "
-        f"tranche B {b['gfc_tranche_loss']:.0%} (TRI {b['gfc_irr']:.1%}). ATTENTION : le rejeu n'utilise pas "
-        "la prévision de la banque, seulement la perte de long terme et l'histoire de la RÉGION du pool "
-        f"({a['region']} contre {b['region']}) : l'écart vient de la géographie.",
+        f"- Rejeu 2007-2011 (départ 2007, à partir de la prévision de chaque banque) : tranche A "
+        f"{a['gfc_tranche_loss']:.0%} (TRI {a['gfc_irr']:.1%}), tranche B {b['gfc_tranche_loss']:.0%} (TRI "
+        f"{b['gfc_irr']:.1%}). Risque relatif du pool : A {a['relative_risk']:.2f}, B {b['relative_risk']:.2f} "
+        f"fois la perte de long terme du segment. L'écart mêle le risque propre des banques et l'histoire de la "
+        f"région du pool ({a['region']} contre {b['region']}) : avec l'ancien rejeu (région seule), "
+        f"{a['gfc_segment_tranche_loss']:.0%} contre {b['gfc_segment_tranche_loss']:.0%}.",
         f"- Négociation : A devient GO à {_pct(f['negotiation']['coupon'])} (coupon juste arrondi au quart de "
         f"point supérieur, marge {f['negotiation']['margin_bp']:+.0f} pb).",
         "",
@@ -276,7 +324,8 @@ def write_doc(u: pd.DataFrame, pairs: pd.DataFrame, top: pd.DataFrame, cfg: dict
         "(`scripts/capture_case_study.py`) et le PDF (`scripts/build_case_study_pdf.py`).",
         "",
         "Après chaque Update data, les prévisions changent : `uv run python scripts/case_study_select.py --check` "
-        "dit si l'histoire tient encore (A NO-GO, B GO, rejeu nettement pire pour A) ; sinon relancer la sélection.",
+        "dit si l'histoire tient encore (A NO-GO, B GO, explication SHAP de A sur des variables annuelles, rejeu "
+        "nettement pire pour A) ; sinon relancer la sélection.",
     ]
     DOC.write_text("\n".join(lines) + "\n", encoding="utf-8")
 

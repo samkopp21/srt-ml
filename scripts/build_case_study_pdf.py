@@ -101,7 +101,8 @@ def page(f: dict, url: str) -> str:
          "A calm market: the question is which bank, not when."),
         ("Meet the two banks", "Bank explorer",
          "the risk rank, then the SHAP chart (amber bars push the forecast up).",
-         f"bank A is in the riskiest decile, driven by {drivers(a)}. Bank B is held down by {drivers(b)}."),
+         f"bank A is in the riskiest decile, driven by its past year: {drivers(a)}. Bank B is held down by "
+         f"{drivers(b)}."),
         ("Price both deals", "SRT pricer",
          "the Decision tile and the side-by-side comparison.",
          f"A pays more but its fair coupon is {pct(a['fair_coupon'])}: NO-GO. B's fair coupon is "
@@ -109,8 +110,9 @@ def page(f: dict, url: str) -> str:
         ("Stress test: replay 2007–2011", "SRT pricer · Copulas &amp; crises",
          "the crisis-replay chart.",
          f"the 2008 crisis would wipe out {pct(a['gfc_tranche_loss'], 0)} of tranche A against "
-         f"{pct(b['gfc_tranche_loss'], 0)} of tranche B (regional history: {html.escape(a['region'])} "
-         f"against {html.escape(b['region'])})."),
+         f"{pct(b['gfc_tranche_loss'], 0)} of tranche B. The replay starts from each bank's own forecast: "
+         f"pool A enters the crisis at {a['relative_risk']:.2g}× its segment's long-run loss rate, pool B at "
+         f"{b['relative_risk']:.2g}×."),
         ("Negotiate", "SRT pricer",
          "the Decision tile after repricing.",
          f"bank A must pay at least its fair coupon; at {pct(n['coupon'])} the same deal turns {n['verdict']} "

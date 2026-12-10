@@ -36,6 +36,11 @@ def facts() -> dict:
     deals = PX.example_deals()
     f: dict = {"cfg": cfg, "deals": deals, "ex": ex}
     f["res"] = {k: PX.price_deal(d, sensitivities=False) for k, d in deals.items()}
+    # Le rapport documente le rejeu de 6c (base = long terme du segment) ; depuis le 10/12/2026 le rejeu par
+    # defaut part de la prevision de la banque : garde a part pour la phrase de mise a jour de la section 2.
+    f["replay_bank"] = {k: r.replays for k, r in f["res"].items()}
+    for k, r in f["res"].items():
+        r.replays = PX.replay_crises(deals[k], r, base="segment")
 
     def light(d, **ch):
         return PX.price(d.replace(**ch), light=True)
@@ -233,6 +238,10 @@ def replay_table(f: dict) -> list[str]:
 # ---------------------------------------------------------------------------
 # Rapport
 # ---------------------------------------------------------------------------
+def _gfc(replays) -> float:
+    return float(replays[(replays["scenario"] == "gfc") & ~replays["lead"]].iloc[0]["tranche_loss"])
+
+
 def write_report(verbose: bool = True) -> list[str]:
     f = facts()
     plot_replays(f)
@@ -274,6 +283,12 @@ def write_report(verbose: bool = True) -> list[str]:
              "serie nationale pour le top 100), divisees par leur moyenne 1985-2025 = multiples ; perte de la famille dans le pool = multiple "
              "x perte de long terme du pool (apres qualite du pool). Crise finie avant l'echeance : retour a la moyenne (multiple 1). La "
              "prevision du modele n'est pas utilisee. TRI au coupon propose (deals 1 et 2 : 20 % et 14 %), sinon au coupon juste (deal 3).")
+    gfc = {k: (r.replays, f["replay_bank"][k]) for k, r in R.items()}
+    L.append("- Mise a jour 10/12/2026 (decision Sam) : le rejeu part desormais par defaut de la prevision propre a la banque "
+             "(`replay_base=\"bank\"` : multiples x perte attendue du pool, dont le risque relatif prevision / long terme du segment "
+             "s'estompe avec la demi-vie du Monte Carlo ; le tableau garde l'ancien rejeu, `replay_base=\"segment\"`) : cette correction "
+             "leve la limite « rejeu independant de la prevision » (crise financiere, perte de la tranche : " + " ; ".join(
+                 f"{SHORT[k].split('. ')[1]} {_pct(_gfc(old), 0)} -> {_pct(_gfc(new), 0)}" for k, (old, new) in gfc.items()) + ").")
     L += replay_table(f)
     L.append(f"- **Caisses d'epargne et crise financiere : pertes de tranche de {_pct(min(r.replays[r.replays['scenario'].isin(['snl', 'gfc']) & ~r.replays['lead']]['tranche_loss'].min() for r in R.values()), 0)} "
              f"a 100 %, TRI negatif dans {int((np.concatenate([r.replays[r.replays['scenario'].isin(['snl', 'gfc'])]['irr'].to_numpy() for r in R.values()]) < 0).sum())} "

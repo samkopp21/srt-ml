@@ -10,7 +10,9 @@ pricing.bank_prediction, pricing.price, crisis replays, local SHAP of lib.explor
 of this page always match the tab that a button opens, including after Update data. The two banks
 and the deal terms come from app/case_study.yaml, written by scripts/case_study_select.py (criteria
 and candidate pairs: docs/case_study.md). A pair is a "story" only if bank A is NO-GO and bank B GO
-at the default settings: story_holds() checks it (tests, and the selection script after an update).
+at the default settings, and bank A's SHAP explanation rests on trailing-year variables (ANNUAL_VARS),
+not on one quarter: story_holds() checks it (tests, and the selection script after an update).
+Crisis replays start from each bank's own forecast (pricer default replay_base="bank", 10/12/2026).
 """
 
 from __future__ import annotations
@@ -51,6 +53,10 @@ GO_FURTHER = {
     "yield": {"required_yield": 12.0},
     "quality": {"quality": 0.5},
 }
+# Bank A must be risky over the YEAR, not only in the last quarter (decision 10/12/2026): its SHAP
+# explanation must rest on these trailing-year variables rather than on the quarterly ones.
+ANNUAL_VARS = ("provision_rate_4q", "nco_rate_4q", "npl_ratio")
+QUARTER_VARS = ("provision_rate", "nco_rate_q")
 
 
 class CaseStudyUnavailable(RuntimeError):
@@ -140,6 +146,7 @@ def _side_facts(p: dict, side: str) -> dict:
     res = pricing.price(d)
     replays = pricing.crisis_replays(d).set_index("scenario")
     gfc = replays.loc["gfc"]
+    gfc_segment = pricing.crisis_replays(d, base="segment").set_index("scenario").loc["gfc"]
     regions = res.params["regions"]
     return {
         "side": side, "cert": cert, "name": UI.bank_name(bank["name"]), "state": bank["state"],
@@ -152,6 +159,8 @@ def _side_facts(p: dict, side: str) -> dict:
         "pool_el": res.pool["mean"], "warnings": list(res.warning_codes),
         "gfc_tranche_loss": float(gfc["tranche_loss"]), "gfc_irr": float(gfc["irr"]),
         "gfc_pool_loss": float(gfc["pool_loss"]), "gfc_percentile": float(gfc["mc_percentile"]),
+        "relative_risk": float(gfc["relative_risk"]),
+        "gfc_segment_tranche_loss": float(gfc_segment["tranche_loss"]),
         "drivers": drivers(cert, bank["quarter"], +1 if side == "a" else -1),
     }
 
@@ -198,11 +207,19 @@ def facts(p: dict | None = None) -> dict:
                                    "in the latest call report.") from exc
 
 
+def annual_drivers(drivers_a: list[dict]) -> bool:
+    """Bank A's explanation rests on trailing-year variables: its largest upward SHAP contribution
+    and at least two of its three largest are in ANNUAL_VARS."""
+    names = [d["feature"] for d in drivers_a[:3]]
+    return bool(names) and names[0] in ANNUAL_VARS and sum(n in ANNUAL_VARS for n in names) >= 2
+
+
 def story_holds(f: dict) -> list[str]:
     """Empty list when the pair tells the intended story; otherwise the broken conditions."""
     a, b = f["a"], f["b"]
     checks = {
         "bank A in the riskiest decile of its group": a["top_decile"],
+        "bank A's SHAP explanation rests on trailing-year variables": annual_drivers(a["drivers"]),
         "bank A NO-GO at its offered coupon": a["verdict"] == "NO-GO",
         "bank B GO at its offered coupon": b["verdict"] == "GO",
         "bank A offers more than bank B": a["coupon"] > b["coupon"],
@@ -247,6 +264,7 @@ def _open_pricer(f: dict, side: str, view: str, coupon: float | None = None, **o
     ss["pricing_fingerprint"] = pricing.fingerprint()
     ss["result_view"] = view
     ss["replay_lead"] = False
+    ss["replay_segment"] = False
     rows = _pricer_rows(f)
     if coupon is not None:
         res = ss["priced_result"]
@@ -398,7 +416,7 @@ def render() -> None:
           "The risk-rank tile, then the SHAP chart (opened for you): amber bars push the forecast up, "
           "blue bars pull it down.",
           f"{_bank(a)} ranks <b>{a['risk_rank']:,} of {a['n_group']:,}</b> smaller banks, in the riskiest decile "
-          f"(forecast {a['loss_total']:.2f}% of loans): {_drivers_text(a)}. "
+          f"(forecast {a['loss_total']:.2f}% of loans), because of its past year: {_drivers_text(a)}. "
           f"{_bank(b)} ranks <b>{b['risk_rank']:,}</b> (forecast {b['loss_total']:.2f}%), held down by "
           f"{_drivers_text(b)}.",
           [("Show me · bank A", "case_show_2a", {"side": "a"}), ("Show me · bank B", "case_show_2b", {"side": "b"})], f)
@@ -410,11 +428,13 @@ def render() -> None:
           f"(expected tranche loss {_pct(a['tranche_el'], 1)} against {_pct(b['tranche_el'], 1)}).",
           [("Show me · deal A", "case_show_3a", {"side": "a"}), ("Show me · deal B", "case_show_3b", {"side": "b"})], f)
     _step(4, "Stress test: replay 2007–2011", "SRT pricer · Copulas & crises",
-          "The crisis-replay chart: the realised 2007–2011 losses of the pool's region, played on the tranche.",
+          "The crisis-replay chart: the realised 2007–2011 losses of the pool's region, scaled to each "
+          "bank's own risk and played on the tranche.",
           f"The 2008 crisis would wipe out <b>{_pct(a['gfc_tranche_loss'], 0)}</b> of tranche A against "
           f"<b>{_pct(b['gfc_tranche_loss'], 0)}</b> of tranche B (IRR {_pct(a['gfc_irr'], 1)} against "
-          f"{_pct(b['gfc_irr'], 1)}). The replay uses regional history, not the forecast: {a['region']} "
-          f"was hit far harder than {b['region']}.",
+          f"{_pct(b['gfc_irr'], 1)}). The replay starts from each bank's own forecast: pool A enters the crisis "
+          f"at <b>{a['relative_risk']:.2g}×</b> the long-run loss rate of its segment, pool B at "
+          f"<b>{b['relative_risk']:.2g}×</b>.",
           [("Show me · deal A", "case_show_4a", {"side": "a"}), ("Show me · deal B", "case_show_4b", {"side": "b"})], f)
     n = f["negotiation"]
     _step(5, "Negotiate", "SRT pricer",

@@ -256,14 +256,60 @@ def test_replay_gfc_is_worse_than_monte_carlo_mean():
     c = rp[(rp["scenario"] == "covid") & ~rp["lead"]].iloc[0]
     assert c["years"] == [2020, 2021, 2022, None, None]          # crise de 3 ans : ensuite retour a la moyenne
     assert c["multiples"][3] == pytest.approx(1.0) and c["multiples"][4] == pytest.approx(1.0)
-    # perte du pool du rejeu = somme des (multiple x perte de long terme), sans amortissement
+    # perte du pool du rejeu = somme des (base de l'annee x multiple), sans amortissement ; par defaut la
+    # base part de la prevision de la banque (rejeu par banque, 10/12/2026)
+    assert g["base"] == "bank" and d.replay_base == "bank"
+    assert g["pool_loss"] == pytest.approx(float(np.dot(g["base_by_year"], g["multiples"])))
+    # ancien rejeu de 6c (replay_base="segment") : base = perte de long terme du pool
+    old = PX.replay_crises(d, res, base="segment")
+    go = old[(old["scenario"] == "gfc") & ~old["lead"]].iloc[0]
     lr = float(res.families["share"] @ res.families["longrun"])
-    assert g["pool_loss"] == pytest.approx(lr * sum(g["multiples"]))
+    assert go["pool_loss"] == pytest.approx(lr * sum(go["multiples"])) and go["relative_risk"] == 1.0
+    assert go["base"] == "segment" and go["tranche_loss"] > res.tranche["mean"]
     # pool de meilleure qualite ou amorti : le rejeu coute moins
     better = PX.replay_crises(d.replace(pool_quality=0.5))
     amort = PX.replay_crises(d.replace(amortization=0.3))
     assert (better["pool_loss"].to_numpy() < rp["pool_loss"].to_numpy()).all()
     assert (amort["pool_loss"].to_numpy() < rp["pool_loss"].to_numpy()).all()
+
+
+@needs_params
+def test_replay_starts_from_the_bank_forecast():
+    """Rejeu par banque (decision Sam du 10/12/2026) : multiples de crise x perte attendue du pool, qui
+    part de la prevision de la banque (risque relatif = prevision / long terme du segment) et revient au
+    long terme avec la demi-vie du Monte Carlo ; replay_base="segment" = ancien rejeu de 6c."""
+    d = segment(coupon=0.14)
+    res = PX.price(d)
+    rp = PX.replay_crises(d, res, lead=(False,)).set_index("scenario")
+    fam = res.families
+    pool_lr = float(fam["share"] @ fam["longrun"])
+    # base de chaque annee = perte attendue du pool du Monte Carlo (annee 1 = prevision de la banque)
+    for row in rp.itertuples():
+        assert row.base_by_year == pytest.approx(res.el_by_year["pool"].tolist())
+        assert row.relative_risk == pytest.approx(float(fam["share"] @ fam["el_year1"]) / pool_lr)
+    # risque relatif 1 (prevision = long terme du segment) : meme rejeu que l'ancien
+    neutral = d.replace(el_year1=dict(zip(fam["family"], fam["longrun"])))
+    same = PX.replay_crises(neutral, lead=(False,))
+    seg = PX.replay_crises(neutral, lead=(False,), base="segment")
+    assert same["relative_risk"].to_numpy() == pytest.approx(1.0)
+    assert same["tranche_loss"].to_numpy() == pytest.approx(seg["tranche_loss"].to_numpy())
+    # banque deux fois plus risquee : rejeu plus lourd ; l'ancien rejeu ne voit pas la difference
+    risky = d.replace(el_year1={f: 2 * v for f, v in d.el_year1.items()})
+    hard = PX.replay_crises(risky, lead=(False,)).set_index("scenario")
+    assert (hard["pool_loss"] > rp["pool_loss"]).all() and (hard["tranche_loss"] >= rp["tranche_loss"]).all()
+    assert hard.loc["snl", "tranche_loss"] > rp.loc["snl", "tranche_loss"]      # (crise de 2008 : tranche deja effacee)
+    assert hard.loc["gfc", "relative_risk"] == pytest.approx(2 * rp.loc["gfc", "relative_risk"])
+    assert PX.replay_crises(risky, base="segment")["pool_loss"].to_numpy() == pytest.approx(
+        PX.replay_crises(d, base="segment")["pool_loss"].to_numpy())
+    # demi-vie infinie : risque relatif constant sur toute la duree
+    const = PX.replay_crises(d.replace(half_life=float("inf")), lead=(False,)).iloc[0]
+    assert const["base_by_year"] == pytest.approx([float(fam["share"] @ fam["el_year1"])] * d.maturity)
+    # option sur le deal, transmise par price_deal ; valeur inconnue refusee
+    assert set(PX.price_deal(d.replace(replay_base="segment"), sensitivities=False).replays["base"]) == {"segment"}
+    with pytest.raises(ValueError):
+        PX.price(d.replace(replay_base="region"))
+    with pytest.raises(ValueError):
+        PX.replay_crises(d, res, base="region")
 
 
 # ---------------------------------------------------------------------------

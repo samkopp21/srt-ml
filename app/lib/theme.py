@@ -17,6 +17,7 @@ from __future__ import annotations
 import streamlit as st
 
 MODE_KEY = "light_mode"           # st.session_state key of the light-mode toggle
+SAVED_KEY = "light_mode_saved"    # plain copy of the choice: st.switch_page resets the toggle's widget state
 
 FONT_SANS = "'IBM Plex Sans Condensed', 'Arial Narrow', 'Roboto Condensed', sans-serif"
 FONT_MONO = "'IBM Plex Mono', 'Consolas', 'Menlo', monospace"
@@ -57,10 +58,22 @@ CATEGORICAL_ORDER = ["amber", "blue", "teal", "violet", "gray"]
 
 
 def mode() -> str:
-    """'light' or 'dark' (light when the sidebar switch is on, or ?theme=light in the URL)."""
-    if MODE_KEY not in st.session_state:
-        st.session_state[MODE_KEY] = st.query_params.get("theme", "dark") == "light"
-    return "light" if st.session_state[MODE_KEY] else "dark"
+    """'light' or 'dark' (light when the sidebar switch is on, or ?theme=light in the URL).
+
+    The choice lives in SAVED_KEY, a plain session value: a page change made by a button
+    (st.switch_page, used by the case study) resets the toggle's own widget state, so the toggle is
+    put back from SAVED_KEY before it is drawn. Only the toggle itself (remember_mode) changes it."""
+    ss = st.session_state
+    if SAVED_KEY not in ss:
+        ss[SAVED_KEY] = bool(ss[MODE_KEY]) if MODE_KEY in ss else st.query_params.get("theme", "dark") == "light"
+    if ss.get(MODE_KEY) != ss[SAVED_KEY]:
+        ss[MODE_KEY] = ss[SAVED_KEY]
+    return "light" if ss[SAVED_KEY] else "dark"
+
+
+def remember_mode() -> None:
+    """on_change of the sidebar toggle: the user's choice becomes the saved one."""
+    st.session_state[SAVED_KEY] = bool(st.session_state[MODE_KEY])
 
 
 def tokens(m: str | None = None) -> dict:

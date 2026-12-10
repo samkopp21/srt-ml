@@ -1,8 +1,9 @@
 """Brique 8e : cas pratique guide (onglet Case study, onglet d'accueil du dashboard).
 
 - la paire retenue (app/case_study.yaml) raconte bien l'histoire : A dans le decile le plus risque,
-  NO-GO a son coupon propose ; B GO ; A paie plus ; coupons entre 10 et 16 % ; rejeu 2007-2011 nettement
-  pire pour A ; A GO au coupon renegocie ; explications SHAP dans le bon sens ;
+  risquee sur l'annee (SHAP sur des variables annuelles), NO-GO a son coupon propose ; B GO ; A paie plus ;
+  coupons entre 10 et 16 % ; rejeu 2007-2011 (a partir de la prevision de chaque banque) nettement pire
+  pour A ; A GO au coupon renegocie ; explications SHAP dans le bon sens ;
 - l'onglet s'execute (sombre et clair) et c'est l'onglet d'accueil ;
 - chaque bouton « Show me » ouvre la bonne page avec les bons reglages (rien a taper), avec le bandeau
   « Case study · step N of 6 » et un retour au cas pratique ; le pricer pre-rempli donne NO-GO pour A et GO
@@ -73,6 +74,11 @@ def test_the_pair_tells_the_story(facts):
     features = yaml.safe_load((ROOT / "config" / "features.yaml").read_text(encoding="utf-8"))["features"]
     assert {features[d["feature"]]["group"] for d in a["drivers"]} <= {
         "qualite", "pertes_passees", "capital", "rentabilite", "croissance"}  # variables bancaires parlantes
+    # A risquee sur l'ANNEE (decision 10/12) : la plus forte contribution et 2 des 3 sur des variables annuelles
+    assert CS.annual_drivers(a["drivers"]) and a["drivers"][0]["feature"] in CS.ANNUAL_VARS
+    # rejeu par banque (defaut du pricer) : il part de la prevision de chaque banque
+    assert a["relative_risk"] > 1 > b["relative_risk"]
+    assert a["gfc_tranche_loss"] - b["gfc_tranche_loss"] > a["gfc_segment_tranche_loss"] - b["gfc_segment_tranche_loss"]
     n = facts["negotiation"]
     assert n["verdict"] == "GO" and 0 <= n["margin_bp"] < 25 and n["coupon"] == CS.negotiated_coupon(a["fair_coupon"]) / 100
     assert facts["further"]["quality"]["verdict"] == "GO"                   # pool selectionne : A devient GO
@@ -191,6 +197,18 @@ def test_go_further_opens_the_pricer_with_one_setting_changed(variant, key, valu
     res = at.session_state["priced_result"]
     assert res.fair_coupon == pytest.approx(facts["further"][variant]["fair_coupon"])
     assert not any("Inputs changed" in w.value for w in at.warning)
+
+
+def test_light_mode_survives_the_show_me_buttons():
+    """st.switch_page resets the widget state of the Light mode toggle: theme.mode() restores it."""
+    from lib import theme
+    at = _app(light=True)
+    at.button(key="case_show_3a").click().run()
+    _clean(at)
+    assert at.session_state[theme.MODE_KEY] is True and at.session_state[theme.SAVED_KEY] is True
+    at.button(key="case_study_back").click().run()
+    _clean(at)
+    assert at.session_state[theme.MODE_KEY] is True
 
 
 def test_back_to_case_study_and_banner_only_on_the_opened_tab():

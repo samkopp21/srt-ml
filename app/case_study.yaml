@@ -6,41 +6,25 @@
 selected: 1
 pairs:
 - id: 1
-  bank_a: 28533
+  bank_a: 57777
   bank_b: 18213
-  coupon_a: 14.0
-  coupon_b: 12.75
-  pool_amount: 300.0
-  mix:
-    re: 85
-    ci: 15
-    con: 0
-    other: 0
-  attach: 0.0
-  detach: 8.0
-  maturity: 5
-  required_yield: 10.0
-  names: First Bank Midwest (IN) vs Fairfield County Bank (CT)
-- id: 2
-  bank_a: 14073
-  bank_b: 18213
-  coupon_a: 14.0
-  coupon_b: 12.75
-  pool_amount: 300.0
-  mix:
-    re: 85
-    ci: 15
-    con: 0
-    other: 0
-  attach: 0.0
-  detach: 8.0
-  maturity: 5
-  required_yield: 10.0
-  names: County National Bank (MI) vs Fairfield County Bank (CT)
-- id: 3
-  bank_a: 18059
-  bank_b: 33188
   coupon_a: 15.0
+  coupon_b: 12.75
+  pool_amount: 300.0
+  mix:
+    re: 85
+    ci: 15
+    con: 0
+    other: 0
+  attach: 0.0
+  detach: 8.0
+  maturity: 5
+  required_yield: 10.0
+  names: Meridian Bank (PA) vs Fairfield County Bank (CT)
+- id: 2
+  bank_a: 34742
+  bank_b: 15614
+  coupon_a: 14.25
   coupon_b: 13.0
   pool_amount: 300.0
   mix:
@@ -52,4 +36,20 @@ pairs:
   detach: 8.0
   maturity: 5
   required_yield: 10.0
-  names: Bank of Commerce (ID) vs Shinhan Bank America (NY)
+  names: Eaglebank (MD) vs West Bank (IA)
+- id: 3
+  bank_a: 14073
+  bank_b: 33188
+  coupon_a: 14.5
+  coupon_b: 13.0
+  pool_amount: 300.0
+  mix:
+    re: 80
+    ci: 20
+    con: 0
+    other: 0
+  attach: 0.0
+  detach: 8.0
+  maturity: 5
+  required_yield: 10.0
+  names: County National Bank (MI) vs Shinhan Bank America (NY)

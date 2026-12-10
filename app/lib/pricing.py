@@ -201,11 +201,14 @@ def _analysis(deal: PX.Deal, stamp: tuple) -> dict:
         sensitivities = {field: PX.sensitivity(deal, field, values) for field, values in grids.items()}
         copulas = PX.compare_copulas(deal, dfs=(deal.student_df or PP.load_config()["pricer"]["student_df"],))
         replays = PX.replay_crises(deal, result)
-    replays["label"] = replays["scenario"].map(CRISIS_LABELS)
+        replays_segment = PX.replay_crises(deal, result, base="segment")
     group = GROUP_LABELS.get(result.bank["group"], result.bank["group"])
     regions = ", ".join(REGION_LABELS.get(k, k) for k in result.params["regions"])
-    replays["segment"] = f"{group}, {'National' if result.bank['group'] == 'top100' else regions}"
-    return {"sensitivities": sensitivities, "copulas": copulas, "replays": replays}
+    for table in (replays, replays_segment):
+        table["label"] = table["scenario"].map(CRISIS_LABELS)
+        table["segment"] = f"{group}, {'National' if result.bank['group'] == 'top100' else regions}"
+    # replays: from the bank's own forecast (default); replays_segment: former 6c replay, for comparison
+    return {"sensitivities": sensitivities, "copulas": copulas, "replays": replays, "replays_segment": replays_segment}
 
 
 def analysis(deal: PX.Deal) -> dict:
@@ -216,18 +219,19 @@ def analysis(deal: PX.Deal) -> dict:
 
 
 @st.cache_data(show_spinner=False, max_entries=24)
-def _replays(deal: PX.Deal, stamp: tuple) -> pd.DataFrame:
+def _replays(deal: PX.Deal, stamp: tuple, base: str | None) -> pd.DataFrame:
     result = _price(deal, stamp)
     with _engine_banks(deal):
-        return PX.replay_crises(deal, result, lead=(False,))
+        return PX.replay_crises(deal, result, lead=(False,), base=base)
 
 
-def crisis_replays(deal: PX.Deal) -> pd.DataFrame:
+def crisis_replays(deal: PX.Deal, base: str | None = None) -> pd.DataFrame:
     """Crisis replays only (one row per crisis, starting at the crisis's first year), without the
-    sensitivities of analysis(): deterministic and fast. Used by the case study."""
+    sensitivities of analysis(): deterministic and fast. Used by the case study. `base`: None = the
+    deal's replay_base (bank forecast by default), "segment" = the former segment long-run replay."""
     stamp = fingerprint()
     _synchronize(stamp)
-    return _replays(deal, stamp)
+    return _replays(deal, stamp, base)
 
 
 def rebalance_mix(shares: dict[str, int], changed: str, value: int) -> dict[str, int]:

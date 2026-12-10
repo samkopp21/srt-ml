@@ -10,7 +10,8 @@ Images (docs/figures/) : case_study_<mode>.png (l'onglet entier), puis les ongle
 boutons « Show me », avec le bandeau « Case study · step N of 6 » : case_study_step2_<mode>.png (Bank
 explorer, SHAP de la banque A), case_study_step3_<mode>.png (pricer, deal A NO-GO et comparaison A / B),
 case_study_step4_<mode>.png (rejeu des crises), case_study_step6_<mode>.png (alerte precoce en premier).
-Le script s'arrete si une page affiche une erreur Streamlit, perd son theme ou deborde horizontalement.
+Le script s'arrete si une page affiche une erreur Streamlit, perd son theme (CSS absent, ou onglet ouvert
+par un bouton qui ne garde pas le mode clair / sombre) ou deborde horizontalement.
 """
 
 from __future__ import annotations
@@ -39,6 +40,13 @@ def _home(page, port: int, mode: str) -> None:
     _idle(page, timeout=180_000)
     page.locator(".st-key-case_show_6 [data-testid^=stBaseButton]").first.wait_for(timeout=120_000)
     page.wait_for_timeout(1200)
+
+
+def _mode_kept(page, mode: str) -> None:
+    """The tab really shows the requested mode (a button page change once dropped light mode)."""
+    rgb = page.evaluate("getComputedStyle(document.querySelector('[data-testid=stMain]')).backgroundColor")
+    level = sum(int(v) for v in rgb[rgb.index("(") + 1:rgb.index(")")].split(",")[:3]) / 3
+    assert (level > 128) == (mode == "light"), f"{mode} mode lost after the page change (background {rgb})"
 
 
 def _content(page) -> dict:
@@ -89,6 +97,7 @@ def main() -> None:
                         "el => el.scrollIntoView({block: 'start'})")
                     page.wait_for_timeout(800)
                 overflows = _check(page)
+                _mode_kept(page, mode)
                 shot = ROOT / "docs" / "figures" / f"case_study_{suffix}_{mode}.png"
                 if suffix == "step2":
                     page.screenshot(path=str(shot))

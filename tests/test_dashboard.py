@@ -201,6 +201,10 @@ def test_pricer_cashflows_sensitivities_and_crises_render():
         assert len(at.get("plotly_chart")) > 0
     at.checkbox(key="replay_lead").set_value(True).run()
     _assert_clean(at)
+    assert any("bank's own forecast" in c.value for c in at.caption)
+    at.checkbox(key="replay_segment").set_value(True).run()
+    _assert_clean(at)
+    assert any("the same for every bank" in c.value for c in at.caption)
 
 
 def test_pricer_comparison_survives_edits_and_preserves_last_price():

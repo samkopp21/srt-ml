@@ -153,8 +153,8 @@ def test_scenarios_keep_the_current_deal_inputs(adapter, manual_deal, monkeypatc
         calls.append((deal, "copulas"))
         return pd.DataFrame({"copula": ["gaussian", "student nu=5"], "fair_coupon": [0.1, 0.09]})
 
-    def replay(deal, result):
-        calls.append((deal, "replay"))
+    def replay(deal, result, base=None):
+        calls.append((deal, f"replay {base}"))
         return pd.DataFrame({"scenario": ["snl", "gfc", "covid"], "label": ["a", "b", "c"]})
 
     monkeypatch.setattr(PX, "sensitivity", sensitivity)
@@ -164,4 +164,6 @@ def test_scenarios_keep_the_current_deal_inputs(adapter, manual_deal, monkeypatc
     result = adapter.analysis(deal)
     assert set(result["sensitivities"]) == {"attach", "rho_multiplier", "el_multiplier"}
     assert result["replays"].label.tolist() == ["S&L", "GFC", "Covid"]
+    assert result["replays_segment"].label.tolist() == ["S&L", "GFC", "Covid"]
+    assert {c for _, c in calls if str(c).startswith("replay")} == {"replay None", "replay segment"}
     assert all(d.seed == 42 and d.n_sims == 4_000 and d.attach == 0.70 for d, _ in calls)

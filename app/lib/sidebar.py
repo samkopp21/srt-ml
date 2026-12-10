@@ -106,5 +106,6 @@ def render() -> None:
                        "in the local version of the app.")
         elif data.ONLINE:
             st.caption("Light data copy (no download needed). Update data needs a free FRED API key.")
-        st.toggle("Light mode", key=theme.MODE_KEY, help="Light theme for projection. Switches the whole "
+        st.toggle("Light mode", key=theme.MODE_KEY, on_change=theme.remember_mode,
+                  help="Light theme for projection. Switches the whole "
                   "interface and every chart.")
