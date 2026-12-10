@@ -12,7 +12,7 @@ and the deal terms come from app/case_study.yaml, written by scripts/case_study_
 and candidate pairs: docs/case_study.md). A pair is a "story" only if bank A is NO-GO and bank B GO
 at the default settings, and bank A's SHAP explanation rests on trailing-year variables (ANNUAL_VARS),
 not on one quarter: story_holds() checks it (tests, and the selection script after an update).
-Crisis replays start from each bank's own forecast (pricer default replay_base="bank", 10/12/2026).
+Crisis replays are scaled to each bank's risk against its peers today (pricer default replay_base="bank").
 """
 
 from __future__ import annotations
@@ -120,6 +120,8 @@ def _fmt_value(feature: str, raw: str) -> str:
         x = float(raw)
     except (TypeError, ValueError):
         return str(raw)
+    if abs(x) < 0.005:
+        x = 0.0                                            # no "-0.00%"
     if unit.startswith("%"):
         return f"{x:,.2f}%"
     if unit == "percentage points":
@@ -429,11 +431,12 @@ def render() -> None:
           [("Show me · deal A", "case_show_3a", {"side": "a"}), ("Show me · deal B", "case_show_3b", {"side": "b"})], f)
     _step(4, "Stress test: replay 2007–2011", "SRT pricer · Copulas & crises",
           "The crisis-replay chart: the realised 2007–2011 losses of the pool's region, scaled to each "
-          "bank's own risk and played on the tranche.",
+          "bank's risk against its peers today and played on the tranche.",
           f"The 2008 crisis would wipe out <b>{_pct(a['gfc_tranche_loss'], 0)}</b> of tranche A against "
           f"<b>{_pct(b['gfc_tranche_loss'], 0)}</b> of tranche B (IRR {_pct(a['gfc_irr'], 1)} against "
-          f"{_pct(b['gfc_irr'], 1)}). The replay starts from each bank's own forecast: pool A enters the crisis "
-          f"at <b>{a['relative_risk']:.2g}×</b> the long-run loss rate of its segment, pool B at "
+          f"{_pct(b['gfc_irr'], 1)}). An average bank would replay the crisis as it happened "
+          f"({_pct(a['gfc_segment_tranche_loss'], 0)} and {_pct(b['gfc_segment_tranche_loss'], 0)} with these pools); "
+          f"bank A enters it at <b>{a['relative_risk']:.2g}×</b> its peers' expected loss, bank B at "
           f"<b>{b['relative_risk']:.2g}×</b>.",
           [("Show me · deal A", "case_show_4a", {"side": "a"}), ("Show me · deal B", "case_show_4b", {"side": "b"})], f)
     n = f["negotiation"]

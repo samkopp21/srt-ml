@@ -274,42 +274,73 @@ def test_replay_gfc_is_worse_than_monte_carlo_mean():
 
 
 @needs_params
-def test_replay_starts_from_the_bank_forecast():
-    """Rejeu par banque (decision Sam du 10/12/2026) : multiples de crise x perte attendue du pool, qui
-    part de la prevision de la banque (risque relatif = prevision / long terme du segment) et revient au
-    long terme avec la demi-vie du Monte Carlo ; replay_base="segment" = ancien rejeu de 6c."""
+def test_replay_compares_the_bank_to_its_peers():
+    """Rejeu par banque (decisions Sam du 10/12/2026) : multiples de crise x perte de long terme du pool
+    x risque relatif de la banque face a ses PAIRS D'AUJOURD'HUI (prevision / prevision moyenne du
+    segment au meme trimestre, comme l'hybride), ecart qui s'estompe avec la demi-vie du Monte Carlo ;
+    une banque moyenne (facteur 1) rejoue la crise telle quelle ; replay_base="segment" = ancien rejeu."""
     d = segment(coupon=0.14)
     res = PX.price(d)
     rp = PX.replay_crises(d, res, lead=(False,)).set_index("scenario")
     fam = res.families
-    pool_lr = float(fam["share"] @ fam["longrun"])
-    # base de chaque annee = perte attendue du pool du Monte Carlo (annee 1 = prevision de la banque)
-    for row in rp.itertuples():
-        assert row.base_by_year == pytest.approx(res.el_by_year["pool"].tolist())
-        assert row.relative_risk == pytest.approx(float(fam["share"] @ fam["el_year1"]) / pool_lr)
-    # risque relatif 1 (prevision = long terme du segment) : meme rejeu que l'ancien
-    neutral = d.replace(el_year1=dict(zip(fam["family"], fam["longrun"])))
+    peers = PX.peer_forecasts("hors_top100")
+    k = np.array([d.el_year1[f] / peers[f] for f in fam["family"]])          # facteur par famille
+    lr = fam["longrun"].to_numpy()
+    shares = fam["share"].to_numpy()
+    g = rp.loc["gfc"]
+    assert g["relative_risk_by_family"] == pytest.approx(dict(zip(fam["family"], k)))
+    assert g["peer_forecast"] == pytest.approx({f: peers[f] for f in fam["family"]})
+    assert g["relative_risk"] == pytest.approx(float(shares @ (k * lr)) / float(shares @ lr))
+    # base de l'annee 1 = long terme x facteur ; ensuite l'ecart au facteur 1 s'estompe (demi-vie 2 ans)
+    half = res.params["half_life"]
+    expected = [float(shares @ (lr * (1 + (k - 1) * 0.5 ** (t / half)))) for t in range(d.maturity)]
+    assert g["base_by_year"] == pytest.approx(expected)
+    # banque moyenne (prevision = celle de ses pairs) : facteur 1, la crise telle quelle = ancien rejeu
+    neutral = d.replace(el_year1={f: peers[f] for f in d.el_year1})
     same = PX.replay_crises(neutral, lead=(False,))
     seg = PX.replay_crises(neutral, lead=(False,), base="segment")
     assert same["relative_risk"].to_numpy() == pytest.approx(1.0)
     assert same["tranche_loss"].to_numpy() == pytest.approx(seg["tranche_loss"].to_numpy())
-    # banque deux fois plus risquee : rejeu plus lourd ; l'ancien rejeu ne voit pas la difference
+    assert same["pool_loss"].to_numpy() == pytest.approx(seg["pool_loss"].to_numpy())
+    # banque deux fois plus risquee : facteur double, rejeu plus lourd ; l'ancien rejeu ne voit rien
     risky = d.replace(el_year1={f: 2 * v for f, v in d.el_year1.items()})
     hard = PX.replay_crises(risky, lead=(False,)).set_index("scenario")
+    assert hard.loc["gfc", "relative_risk"] == pytest.approx(2 * g["relative_risk"])
     assert (hard["pool_loss"] > rp["pool_loss"]).all() and (hard["tranche_loss"] >= rp["tranche_loss"]).all()
-    assert hard.loc["snl", "tranche_loss"] > rp.loc["snl", "tranche_loss"]      # (crise de 2008 : tranche deja effacee)
-    assert hard.loc["gfc", "relative_risk"] == pytest.approx(2 * rp.loc["gfc", "relative_risk"])
     assert PX.replay_crises(risky, base="segment")["pool_loss"].to_numpy() == pytest.approx(
         PX.replay_crises(d, base="segment")["pool_loss"].to_numpy())
-    # demi-vie infinie : risque relatif constant sur toute la duree
+    # le facteur ne depend pas de la qualite du pool (elle est deja dans le long terme du pool)
+    better = PX.replay_crises(d.replace(pool_quality=0.5), lead=(False,)).iloc[0]
+    assert better["relative_risk_by_family"]["re"] == pytest.approx(d.el_year1["re"] / (0.5 * peers["re"]))
+    # demi-vie infinie : facteur constant sur toute la duree
     const = PX.replay_crises(d.replace(half_life=float("inf")), lead=(False,)).iloc[0]
-    assert const["base_by_year"] == pytest.approx([float(fam["share"] @ fam["el_year1"])] * d.maturity)
+    assert const["base_by_year"] == pytest.approx([float(shares @ (k * lr))] * d.maturity)
     # option sur le deal, transmise par price_deal ; valeur inconnue refusee
     assert set(PX.price_deal(d.replace(replay_base="segment"), sensitivities=False).replays["base"]) == {"segment"}
     with pytest.raises(ValueError):
         PX.price(d.replace(replay_base="region"))
     with pytest.raises(ValueError):
         PX.replay_crises(d, res, base="region")
+
+
+@pytest.mark.full_data
+def test_peer_forecasts_are_the_segment_average_of_today():
+    """Prevision des pairs = moyenne, ponderee par les encours de la famille, des previsions retenues des
+    banques commerciales du groupe dans le domaine, au dernier trimestre : la banque moyenne a un facteur 1."""
+    import pandas as pd
+    from srt_ml.config import ROOT
+    path = ROOT / "data" / "dashboard" / "banks_latest.parquet"
+    if not path.exists():
+        pytest.skip("data/dashboard absent")
+    b = pd.read_parquet(path)
+    b = b[(b["REPDTE"] == b["REPDTE"].max()) & b["commercial"].fillna(False)]
+    for group in PX.GROUPS:
+        peers = PX.peer_forecasts(group)
+        for f in PX.FAMILIES:
+            x = b[(b["group"] == group) & b[f"in_{f}"].fillna(False) & b[f"loss_{f}"].notna()]
+            w = x["LNLSGR"] * x[f"share_{f}"]
+            factor = x[f"loss_{f}"] / 100 / peers[f]
+            assert float((factor * w).sum() / w.sum()) == pytest.approx(1.0, abs=0.01), (group, f)
 
 
 # ---------------------------------------------------------------------------

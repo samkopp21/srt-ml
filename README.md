@@ -107,7 +107,7 @@ case study `case_study.md`).
 5. Tests: `uv run pytest`. In a fresh copy (no `data/raw/`, no `data/processed/`), about 210 tests of the
    code, `deploy/` and `models/` run (about 1.5 minutes) and the 130 or so tests that read the full data are
    skipped with the message "full data not available, run the update first". With the full local data
-   (step 4 and the back-tests): 367 tests, about 10 minutes.
+   (step 4 and the back-tests): 368 tests, about 10 minutes.
 
 ## Updating the data
 

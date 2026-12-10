@@ -46,7 +46,8 @@ def header_strip(page_title: str) -> None:
 
 _ACRONYMS = {"Na": "NA", "Usa": "USA", "Fsb": "FSB", "Ssb": "SSB", "Nb": "NB", "Us": "US", "U": "U",
              "S": "S", "Jpmorgan": "JPMorgan", "Of": "of", "And": "and", "The": "The", "Bmo": "BMO",
-             "Hsbc": "HSBC", "Td": "TD", "Ubs": "UBS", "Pnc": "PNC", "Bnp": "BNP", "Mufg": "MUFG", "Assn": "Assn."}
+             "Hsbc": "HSBC", "Td": "TD", "Ubs": "UBS", "Pnc": "PNC", "Bnp": "BNP", "Mufg": "MUFG", "Assn": "Assn.",
+             "Eaglebank": "EagleBank"}
 
 
 def bank_name(raw: str | None) -> str:

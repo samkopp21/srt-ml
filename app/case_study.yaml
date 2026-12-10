@@ -3,7 +3,7 @@
 # pool en millions de $, repartition en % (re = immobilier, ci = entreprises), tranche en % du pool.
 # Changer de paire : mettre selected a 2 ou 3 (ou relancer le script avec --pair N), puis
 # uv run pytest tests/test_dashboard_case_study.py, les captures et docs/case_study.pdf.
-selected: 1
+selected: 2
 pairs:
 - id: 1
   bank_a: 57777
@@ -36,7 +36,7 @@ pairs:
   detach: 8.0
   maturity: 5
   required_yield: 10.0
-  names: Eaglebank (MD) vs West Bank (IA)
+  names: EagleBank (MD) vs West Bank (IA)
 - id: 3
   bank_a: 14073
   bank_b: 33188

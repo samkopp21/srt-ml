@@ -4,6 +4,8 @@ Usage :
     uv run python scripts/case_study_select.py            # cherche les paires, ecrit docs/case_study.md et
                                                           # app/case_study.yaml (paire 1 retenue), ~1 min
     uv run python scripts/case_study_select.py --pair 2   # meme calcul, retient la paire 2
+    uv run python scripts/case_study_select.py --banks 34742 15614   # retient la paire A = 34742, B = 15614
+                                                          # (CERT FDIC), quel que soit son rang
     uv run python scripts/case_study_select.py --check    # verifie seulement que l'histoire tient encore
                                                           # pour la paire retenue (apres un Update data)
 
@@ -29,7 +31,8 @@ Ce que fait le script (criteres detailles dans docs/case_study.md, qu'il ecrit) 
    - 1,00 a 1,25 point (NO-GO), plafonne a 16 % ; il faut 10 % <= coupons <= 16 %, A >= B + 1 point et une
    marge de A >= -250 pb (ecart net mais pas caricatural ; marges assez larges pour resister a une mise a
    jour trimestrielle des previsions). Rejeu 2007-2011 (rejeu par banque, defaut du pricer depuis le
-   10/12 : il part de la prevision de chaque banque) : perte de la tranche A au moins 25 points au-dessus de B.
+   10/12 : crise du segment x risque relatif de la banque face a ses pairs d'aujourd'hui) : perte de la
+   tranche A au moins 25 points au-dessus de B.
 6. Score (pour classer) : clarte SHAP + part annuelle du SHAP + ecart de rejeu + ecart de rang - ecart de
    taille. On garde les 3 meilleures paires avec des banques A differentes, et des banques B differentes
    quand c'est possible.
@@ -261,8 +264,8 @@ def write_doc(u: pd.DataFrame, pairs: pd.DataFrame, top: pd.DataFrame, cfg: dict
         "à 1,25 point (NO-GO), plafonné à 16 % ; 10 % ≤ coupons ≤ 16 %, A ≥ B + 1 point, marge de A ≥ −250 pb. "
         "Marges assez larges pour résister à une mise à jour trimestrielle des prévisions.",
         "- **Rejeu 2007-2011** (rejeu par banque, défaut du pricer depuis le 10/12 : multiples de crise de la "
-        "région × perte attendue du pool, qui part de la prévision de la banque) : perte de la tranche A au moins "
-        "25 points au-dessus de celle de B.",
+        "région × perte de long terme du pool × risque relatif de la banque face à ses pairs d'aujourd'hui) : "
+        "perte de la tranche A au moins 25 points au-dessus de celle de B.",
         "- **Classement** : 2 × clarté SHAP + part annuelle du SHAP + écart de rejeu + écart de rang (percentile) "
         "− 0,3 × |log(rapport "
         f"de taille)| ; 3 paires avec des banques A différentes (et B différentes si possible). Paires admissibles : **{len(pairs)}**.",
@@ -270,7 +273,7 @@ def write_doc(u: pd.DataFrame, pairs: pd.DataFrame, top: pd.DataFrame, cfg: dict
         "## Trois paires candidates",
         "",
         "| # | Banque A (rang) | Banque B (rang) | Encours A / B (Md$) | Pool immo / C&I | Coupon juste A / B "
-        "| Coupon proposé A / B | Marge A / B (pb) | Rejeu 2007-11 A / B (ancien rejeu) | Risque relatif A / B "
+        "| Coupon proposé A / B | Marge A / B (pb) | Rejeu 2007-11 A / B (banque moyenne) | Risque relatif A / B "
         "| Clarté SHAP A (part annuelle) |",
         "|---|---|---|---|---|---|---|---|---|---|---|",
     ]
@@ -290,8 +293,10 @@ def write_doc(u: pd.DataFrame, pairs: pd.DataFrame, top: pd.DataFrame, cfg: dict
         "Variables annuelles des banques A (valeur, centile parmi les banques hors top 100) : "
         + " ; ".join(f"paire {i} : {r.annual}" for i, r in enumerate(top.itertuples(), 1)) + ".",
         "",
-        "Risque relatif = perte attendue du pool en année 1 (prévision de la banque) / perte de long terme du "
-        "segment ; ancien rejeu = `replay_base=\"segment\"` (perte de long terme du segment, sans la prévision).",
+        "Risque relatif (année 1) = prévision de la banque / prévision moyenne de ses pairs (banques commerciales "
+        "du même groupe, même famille, même trimestre, pondérée par les encours : `pricer.peer_forecasts`), "
+        "moyenne des familles du pool ; il s'estompe avec la demi-vie. Entre parenthèses : une banque moyenne "
+        "(facteur 1, `replay_base=\"segment\"`) avec le même pool.",
         "",
         f"## Paire retenue : {a['name']} ({a['state']}) contre {b['name']} ({b['state']})",
         "",
@@ -308,19 +313,19 @@ def write_doc(u: pd.DataFrame, pairs: pd.DataFrame, top: pd.DataFrame, cfg: dict
         f"**{b['verdict']}** ({b['margin_bp']:+.0f} pb).",
         f"- Perte attendue de la tranche : A {a['tranche_el']:.1%}, B {b['tranche_el']:.1%} ; effacement : "
         f"A {a['wipeout']:.1%}, B {b['wipeout']:.1%}.",
-        f"- Rejeu 2007-2011 (départ 2007, à partir de la prévision de chaque banque) : tranche A "
+        f"- Rejeu 2007-2011 (départ 2007, risque relatif face aux pairs d'aujourd'hui) : tranche A "
         f"{a['gfc_tranche_loss']:.0%} (TRI {a['gfc_irr']:.1%}), tranche B {b['gfc_tranche_loss']:.0%} (TRI "
         f"{b['gfc_irr']:.1%}). Risque relatif du pool : A {a['relative_risk']:.2f}, B {b['relative_risk']:.2f} "
-        f"fois la perte de long terme du segment. L'écart mêle le risque propre des banques et l'histoire de la "
-        f"région du pool ({a['region']} contre {b['region']}) : avec l'ancien rejeu (région seule), "
-        f"{a['gfc_segment_tranche_loss']:.0%} contre {b['gfc_segment_tranche_loss']:.0%}.",
+        f"fois la prévision moyenne des pairs. Une banque moyenne avec le même pool (facteur 1, la crise telle "
+        f"qu'elle a eu lieu dans la région : {a['region']} contre {b['region']}) perdrait "
+        f"{a['gfc_segment_tranche_loss']:.0%} contre {b['gfc_segment_tranche_loss']:.0%} : l'écart restant vient de la région.",
         f"- Négociation : A devient GO à {_pct(f['negotiation']['coupon'])} (coupon juste arrondi au quart de "
         f"point supérieur, marge {f['negotiation']['margin_bp']:+.0f} pb).",
         "",
         "## Changer de paire",
         "",
         "Mettre `selected: 2` (ou 3) dans `app/case_study.yaml`, ou `uv run python scripts/case_study_select.py "
-        "--pair 2` ; puis `uv run pytest tests/test_dashboard_case_study.py`, les captures "
+        "--pair 2` (ou `--banks <CERT A> <CERT B>`) ; puis `uv run pytest tests/test_dashboard_case_study.py`, les captures "
         "(`scripts/capture_case_study.py`) et le PDF (`scripts/build_case_study_pdf.py`).",
         "",
         "Après chaque Update data, les prévisions changent : `uv run python scripts/case_study_select.py --check` "
@@ -344,22 +349,35 @@ def check() -> int:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--pair", type=int, default=1, choices=[1, 2, 3])
+    parser.add_argument("--banks", type=int, nargs=2, metavar=("CERT_A", "CERT_B"),
+                        help="retenir cette paire (banque A, banque B) si elle est admissible")
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     if args.check:
         return check()
     u, pairs, top = search()
-    if len(top) < args.pair:
+    selected = args.pair
+    if args.banks:
+        match = pairs[(pairs["cert_a"] == args.banks[0]) & (pairs["cert_b"] == args.banks[1])]
+        if match.empty:
+            print(f"Paire {args.banks} non admissible avec les criteres actuels.")
+            return 1
+        hit = top[(top["cert_a"] == args.banks[0]) & (top["cert_b"] == args.banks[1])]
+        if hit.empty:                                  # admissible mais hors des 3 premieres : remplace la 3e
+            top = pd.concat([top.iloc[:2], match.iloc[:1]], ignore_index=True)
+            hit = top.iloc[[-1]]
+        selected = int(hit.index[0]) + 1
+    if len(top) < selected:
         print("Pas assez de paires admissibles : elargir les criteres.")
         return 1
     pd.set_option("display.width", 250)
     print(top.drop(columns=["top3"]).to_string())
-    cfg = write_config(top, args.pair)
+    cfg = write_config(top, selected)
     CS._config.clear()
     f = CS.facts(CS.pair(cfg))
     write_doc(u, pairs, top, cfg, f)
     broken = CS.story_holds(f)
-    print(f"ecrit {CS.CONFIG_FILE.relative_to(ROOT)} et {DOC.relative_to(ROOT)} ; paire {args.pair} : "
+    print(f"ecrit {CS.CONFIG_FILE.relative_to(ROOT)} et {DOC.relative_to(ROOT)} ; paire {selected} : "
           + ("histoire OK" if not broken else "HISTOIRE CASSEE : " + " ; ".join(broken)))
     return 1 if broken else 0
 

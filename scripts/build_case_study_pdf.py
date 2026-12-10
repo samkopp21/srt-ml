@@ -110,9 +110,9 @@ def page(f: dict, url: str) -> str:
         ("Stress test: replay 2007–2011", "SRT pricer · Copulas &amp; crises",
          "the crisis-replay chart.",
          f"the 2008 crisis would wipe out {pct(a['gfc_tranche_loss'], 0)} of tranche A against "
-         f"{pct(b['gfc_tranche_loss'], 0)} of tranche B. The replay starts from each bank's own forecast: "
-         f"pool A enters the crisis at {a['relative_risk']:.2g}× its segment's long-run loss rate, pool B at "
-         f"{b['relative_risk']:.2g}×."),
+         f"{pct(b['gfc_tranche_loss'], 0)} of tranche B. An average bank would replay the crisis as it happened "
+         f"({pct(a['gfc_segment_tranche_loss'], 0)} and {pct(b['gfc_segment_tranche_loss'], 0)} with these pools); "
+         f"bank A enters it at {a['relative_risk']:.2g}× its peers' expected loss, bank B at {b['relative_risk']:.2g}×."),
         ("Negotiate", "SRT pricer",
          "the Decision tile after repricing.",
          f"bank A must pay at least its fair coupon; at {pct(n['coupon'])} the same deal turns {n['verdict']} "

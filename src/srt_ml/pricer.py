@@ -29,8 +29,9 @@ price_deal(deal) renvoie un PricingResult qui contient TOUT :
     res.sensitivities                        {"attach" | "rho_multiplier" | "pool_quality" |
                                              "half_life" : table du coupon juste}
     res.replays                              rejeu des crises (une ligne par crise et par date de depart) ;
-                                             par defaut il part de la prevision propre a la banque
-                                             (replay_base="bank", 10/12/2026) ; "segment" = ancien rejeu de 6c
+                                             par defaut il tient compte du risque de la banque face a
+                                             ses pairs d'aujourd'hui (replay_base="bank", 10/12/2026) ;
+                                             "segment" = ancien rejeu de 6c
     res.warnings, res.warning_codes          avertissements (phrases et codes courts)
 price(deal) fait la meme chose sans les sensibilites ni les rejeux (plus rapide) ;
 replay_crises(deal) et sensitivity(deal, champ, valeurs) peuvent etre appeles seuls.
@@ -62,9 +63,11 @@ OPTIONS AJOUTEES EN 6c (decision 8b : critere de queue optionnel, DESACTIVE par 
 - n_loans : nombre de prets du pool (petits pools). Les defauts de l'annee sont alors tires dans une
   loi binomiale, sachant l'etat de l'economie, au lieu de l'hypothese de grand pool (None par defaut).
 - rejeu des crises (replay_crises) : scenarios deterministes, en plus du Monte Carlo.
-- replay_base (ajoute le 10/12/2026, decision Sam) : base du rejeu. bank (defaut) = la perte attendue
-  du pool annee par annee (prevision de la banque, puis retour au long terme du segment) ; segment =
-  ancien rejeu de 6c (perte de long terme du segment, la prevision n'y joue aucun role).
+- replay_base (ajoute le 10/12/2026, decisions Sam) : base du rejeu. bank (defaut) = perte de long
+  terme du pool x risque relatif de la banque face a ses PAIRS D'AUJOURD'HUI (prevision de la banque /
+  prevision moyenne de son segment au meme trimestre, comme l'hybride ; peer_forecasts), ecart qui
+  s'estompe avec la demi-vie ; une banque moyenne (facteur 1) rejoue la crise historique telle quelle.
+  segment = ancien rejeu de 6c (facteur 1 pour toutes les banques).
 - rho_mode="basel" s'appelle desormais « rho de Bale (comparaison) » : ce n'est PAS un scenario de
   precaution. Pour une tranche de premieres pertes le coupon juste BAISSE quand rho monte (tranche
   « longue correlation », comme la tranche equity d'un CDO) ; seule la queue s'epaissit.
@@ -106,10 +109,11 @@ LE MOTEUR, etape par etape
    c_i = (1 - nominal final / (1+p)^T) / somme_t (nominal debut t / (1+p)^t). Le coupon minimal qui
    met le 5e centile du TRI au-dessus du plancher est donc le 95e centile des c_i (calcul direct).
 9. REJEU DES CRISES (replay_crises) : la trajectoire reelle des pertes annuelles du segment pendant
-   une crise, en multiple de sa moyenne de long terme, appliquee a la perte attendue du pool corrigee
-   du risque relatif de la banque (prevision / long terme du segment, comme l'hybride) : annee 1 =
-   multiple x prevision de la banque ; ensuite l'ecart au segment s'estompe avec la meme demi-vie que
-   dans le Monte Carlo (etape 1). replay_base="segment" : ancien rejeu (multiple x long terme du pool).
+   une crise, en multiple de sa moyenne de long terme, appliquee a la perte de long terme du pool
+   corrigee du risque relatif de la banque face a ses pairs d'aujourd'hui (prevision de la famille /
+   prevision moyenne du segment au meme trimestre, ponderee par les encours, comme l'hybride) ; l'ecart
+   au facteur 1 s'estompe avec la meme demi-vie que dans le Monte Carlo (etape 1). Banque moyenne :
+   facteur 1, la crise historique telle quelle. replay_base="segment" : ancien rejeu (facteur 1 partout).
 
 HYPOTHESES A CONNAITRE (reglages par defaut) : pool de grande taille (pas de risque propre a un gros
 pret ; option n_loans) ; pertes comptees sur l'encours INITIAL chaque annee (option amortization) ;
@@ -133,6 +137,7 @@ from scipy.stats import t as student_t
 
 from srt_ml import pricer_params as PP
 from srt_ml import vasicek as V
+from srt_ml.config import ROOT
 
 FAMILIES = PP.FAMILIES                  # re, ci, con, other
 GROUPS = ("top100", "hors_top100")
@@ -140,9 +145,10 @@ COPULAS = ("gaussian", "student")
 RHO_MODES = ("estimated", "basel")
 RHO_MODE_LABELS = {"estimated": "rho estime", "basel": "rho de Bale (comparaison)"}     # libelles du dashboard
 REPLAY_BASES = {                                               # base du rejeu des crises (replay_crises)
-    "bank": "prevision de la banque (risque relatif prevision / long terme du segment)",
+    "bank": "long terme du pool x risque relatif de la banque face a ses pairs d'aujourd'hui",
     "segment": "perte de long terme du segment (ancien rejeu de 6c)",
 }
+PEER_FILE = ROOT / "models" / "hybrid.json"     # previsions moyennes des pairs (production.hybrid_params)
 LONGRUN_MODES = {"full": "mean", "recent": "mean_recent"}      # colonne de pricer_longrun.parquet
 STANDARD_SENSITIVITIES = {                                     # courbes renvoyees par price_deal
     "attach": (0.0, 0.005, 0.01, 0.02, 0.03, 0.04, 0.06, 0.08),
@@ -198,8 +204,9 @@ class Deal:
     - amortization : part des prets sains remboursee chaque annee (0 = pas d'amortissement) ;
     - n_loans : nombre de prets du pool (None = pool de grande taille) : tirage binomial des defauts.
     Rejeu des crises (10/12/2026)
-    - replay_base : bank (defaut : le rejeu part de la prevision propre a la banque) ou segment
-      (ancien rejeu de 6c, a partir de la perte de long terme du segment). Ne change pas le Monte Carlo."""
+    - replay_base : bank (defaut : le rejeu tient compte du risque de la banque face a ses pairs
+      d'aujourd'hui) ou segment (ancien rejeu de 6c, le meme pour toutes les banques du segment). Ne
+      change pas le Monte Carlo."""
     pool_notional: float
     shares: dict
     attach: float
@@ -927,6 +934,28 @@ def crisis_multiples(key: str, families, group: str, regions: dict, weights=None
     return years[start:], m[start:]
 
 
+@lru_cache(maxsize=4)
+def _peer_table(mtime: int) -> dict:
+    import json
+    return json.loads(PEER_FILE.read_text(encoding="utf-8"))["targets"]
+
+
+def peer_forecasts(group: str) -> dict:
+    """Prevision moyenne des PAIRS de la banque au dernier trimestre, par famille (fraction par an) :
+    moyenne en dollars, ponderee par les encours de la famille, des previsions RETENUES des banques
+    commerciales du meme groupe de taille dans le domaine d'entrainement = agregat LightGBM x facteur de
+    l'hybride quand il s'applique (models/hybrid.json, production.hybrid_params ; meme perimetre que
+    les pertes de long terme du segment). Recalcule a chaque `production train`."""
+    if group not in GROUPS:
+        raise ValueError(f"groupe inconnu : {group}")
+    t = _peer_table(PEER_FILE.stat().st_mtime_ns)
+    out = {}
+    for f in FAMILIES:
+        p = t[f][group]
+        out[f] = float(p["lgbm_aggregate"]) * (float(p["factor"]) if p["applied"] else 1.0) / 100.0
+    return out
+
+
 def replay_crises(deal: Deal, result: PricingResult | None = None, lead=(False, True),
                   base: str | None = None) -> pd.DataFrame:
     """Rejoue les crises historiques sur le pool du deal : scenarios DETERMINISTES, en plus du
@@ -937,21 +966,22 @@ def replay_crises(deal: Deal, result: PricingResult | None = None, lead=(False, 
     l'annee de crise (crisis_multiples : perte reelle du segment / sa moyenne 1985-2025). Quand la
     crise est finie avant l'echeance : multiple 1. Amortissement applique s'il est active.
     Base (base, sinon deal.replay_base) :
-    - "bank" (defaut depuis le 10/12/2026, decision Sam) : la perte attendue du pool corrigee du
-      risque relatif de la banque, comme la logique de l'hybride. Risque relatif = prevision de la
-      famille (predict_bank, x pool_quality ; ou valeur saisie) / perte de long terme du segment
-      (x pool_quality ; ou valeur saisie) ; base = long terme du pool x risque relatif = la prevision
-      en annee 1. Ensuite l'ecart au segment s'estompe avec la meme demi-vie que dans le Monte Carlo
-      (base = perte attendue de chaque annee, celle de el_by_year) ; half_life = inf : risque relatif
-      constant. Une banque qui pese deux fois le risque de son segment subit donc une crise deux fois
-      plus lourde au debut du deal.
-    - "segment" : ancien rejeu de 6c, base = perte de long terme du pool ; la prevision n'y joue
-      aucun role (c'est un scenario « et si la crise recommencait » pour le segment, pas la banque).
+    - "bank" (defaut, decisions Sam du 10/12/2026) : perte de long terme du pool (segment x
+      pool_quality, ou valeur saisie) x RISQUE RELATIF de la banque face a ses pairs d'aujourd'hui,
+      comme l'hybride : facteur de la famille = prevision de la banque (predict_bank, ou perte saisie
+      / pool_quality) / prevision moyenne de ses pairs au meme trimestre (peer_forecasts : meme groupe,
+      meme famille, ponderee par les encours). L'ecart au facteur 1 s'estompe avec la meme demi-vie
+      que dans le Monte Carlo (half_life = inf : facteur constant). Une banque moyenne (facteur 1)
+      rejoue donc la crise historique telle quelle ; une banque deux fois plus risquee que ses pairs
+      la subit deux fois plus fort au debut du deal. La position dans le cycle (annee calme ou non)
+      n'entre pas dans le facteur : elle est au numerateur ET au denominateur.
+    - "segment" : ancien rejeu de 6c, facteur 1 pour toutes les banques (base = long terme du pool).
 
-    Colonnes : scenario, label, lead, segment, base (bank / segment), relative_risk (risque relatif
-    du pool en annee 1 : perte attendue / long terme, 1 en mode segment), base_by_year (base du pool
-    par annee, fraction), years (annees civiles rejouees, None = apres la crise), multiples (multiple
-    moyen du pool par annee, pondere par la base), pool_loss (perte cumulee, fraction du pool),
+    Colonnes : scenario, label, lead, segment, base (bank / segment), relative_risk (facteur du pool en
+    annee 1, moyenne des familles ponderee par parts x long terme ; 1 en mode segment),
+    relative_risk_by_family et peer_forecast ({famille : valeur}), base_by_year (base du pool par
+    annee, fraction), years (annees civiles rejouees, None = apres la crise), multiples (multiple moyen
+    du pool par annee, pondere par la base), pool_loss (perte cumulee, fraction du pool),
     pool_loss_by_year, tranche_loss (fraction du nominal de la tranche), tranche_loss_usd,
     tranche_cum_by_year, wiped (tranche effacee), coupon (propose, sinon coupon juste), irr,
     mc_percentile (part des trajectoires du Monte Carlo dont la perte de tranche est inferieure ou
@@ -962,16 +992,24 @@ def replay_crises(deal: Deal, result: PricingResult | None = None, lead=(False, 
     res = result if result is not None else price(deal)
     r = resolve(deal)
     T, fams = r["T"], r["families"]
+    group = r["bank"]["group"]
     lr = r["longrun"] * float(deal.el_multiplier)
-    # base par annee et par famille (T x familles) : perte attendue du Monte Carlo (prevision de la banque
-    # en annee 1, puis retour au long terme ; el_multiplier deja inclus) ou long terme du pool
-    anchor = np.array(r["el"], dtype=float) if mode == "bank" else np.tile(lr, (T, 1))
+    # facteur de risque relatif par famille : banque / pairs d'aujourd'hui (1 en mode segment)
+    peers = peer_forecasts(group)
+    peer = np.array([peers[f] for f in fams])
+    factor = np.ones(len(fams))
+    if mode == "bank":
+        own = r["el1"] / r["pool_quality"]               # prevision de la banque (avant qualite du pool)
+        ok = peer > 1e-9
+        factor[ok] = own[ok] / peer[ok]
+    # base par annee et par famille (T x familles) : long terme x facteur, ecart au facteur 1 qui
+    # s'estompe avec la demi-vie du Monte Carlo (meme formule que el_path)
+    anchor = el_path(factor * lr, lr, T, r["half_life"])
     pool_lr = max(float(lr @ r["shares"]), 1e-12)
     relative_risk = float(anchor[0] @ r["shares"]) / pool_lr
     anchor_pool = anchor @ r["shares"]
     coupon = res.coupon_used
     size = (r["detach"] - r["attach"]) * deal.pool_notional
-    group = r["bank"]["group"]
     segment = "top 100, national" if group == "top100" else "hors top 100, " + ", ".join(PP.REGION_LABELS.get(k, k) for k in r["regions"])
     mc = None if res.paths is None else np.sort(res.paths["tranche_loss"])
     rows = []
@@ -988,7 +1026,9 @@ def replay_crises(deal: Deal, result: PricingResult | None = None, lead=(False, 
             tl = float(1.0 - end[0, -1])
             rows.append({
                 "scenario": key, "label": c["label"], "lead": bool(ld), "segment": segment,
-                "base": mode, "relative_risk": relative_risk, "base_by_year": anchor_pool.tolist(),
+                "base": mode, "relative_risk": relative_risk,
+                "relative_risk_by_family": dict(zip(fams, factor.tolist())),
+                "peer_forecast": dict(zip(fams, peer.tolist())), "base_by_year": anchor_pool.tolist(),
                 "years": [int(v) for v in years[:k]] + [None] * (T - k),
                 "multiples": ((mult * anchor) @ r["shares"] / np.maximum(anchor_pool, 1e-12)).tolist(),
                 "pool_loss": float(cum[0, -1]), "pool_loss_by_year": annual[0].tolist(),
@@ -1002,9 +1042,9 @@ def replay_crises(deal: Deal, result: PricingResult | None = None, lead=(False, 
 def price_deal(deal: Deal, sensitivities: bool = True, replays: bool = True) -> PricingResult:
     """LA fonction du dashboard : resultat complet d'un deal en un appel (voir l'en-tete du module).
 
-    = price(deal) + rejeu des crises (res.replays, base deal.replay_base : par defaut la prevision
-    propre a la banque, "segment" = ancien rejeu de 6c) + courbes de sensibilite standard du coupon
-    juste (res.sensitivities : attach, rho_multiplier, pool_quality, half_life ; valeurs dans
+    = price(deal) + rejeu des crises (res.replays, base deal.replay_base : par defaut le risque
+    relatif de la banque face a ses pairs d'aujourd'hui, "segment" = ancien rejeu de 6c) + courbes de
+    sensibilite standard du coupon juste (res.sensitivities : attach, rho_multiplier, pool_quality, half_life ; valeurs dans
     STANDARD_SENSITIVITIES). sensitivities=False ou replays=False : sans ces parties (plus rapide)."""
     t0 = time.perf_counter()
     res = price(deal)

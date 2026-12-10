@@ -242,6 +242,10 @@ def _gfc(replays) -> float:
     return float(replays[(replays["scenario"] == "gfc") & ~replays["lead"]].iloc[0]["tranche_loss"])
 
 
+def _rr(replays) -> float:
+    return float(replays[(replays["scenario"] == "gfc") & ~replays["lead"]].iloc[0]["relative_risk"])
+
+
 def write_report(verbose: bool = True) -> list[str]:
     f = facts()
     plot_replays(f)
@@ -284,11 +288,14 @@ def write_report(verbose: bool = True) -> list[str]:
              "x perte de long terme du pool (apres qualite du pool). Crise finie avant l'echeance : retour a la moyenne (multiple 1). La "
              "prevision du modele n'est pas utilisee. TRI au coupon propose (deals 1 et 2 : 20 % et 14 %), sinon au coupon juste (deal 3).")
     gfc = {k: (r.replays, f["replay_bank"][k]) for k, r in R.items()}
-    L.append("- Mise a jour 10/12/2026 (decision Sam) : le rejeu part desormais par defaut de la prevision propre a la banque "
-             "(`replay_base=\"bank\"` : multiples x perte attendue du pool, dont le risque relatif prevision / long terme du segment "
-             "s'estompe avec la demi-vie du Monte Carlo ; le tableau garde l'ancien rejeu, `replay_base=\"segment\"`) : cette correction "
-             "leve la limite « rejeu independant de la prevision » (crise financiere, perte de la tranche : " + " ; ".join(
-                 f"{SHORT[k].split('. ')[1]} {_pct(_gfc(old), 0)} -> {_pct(_gfc(new), 0)}" for k, (old, new) in gfc.items()) + ").")
+    L.append("- Mise a jour 10/12/2026 (decisions Sam) : le rejeu tient desormais compte par defaut du risque de la banque face a "
+             "ses pairs d'aujourd'hui (`replay_base=\"bank\"` : multiples x perte de long terme du pool x facteur = prevision de la "
+             "banque / prevision moyenne de son segment au meme trimestre, ponderee par les encours, comme l'hybride ; l'ecart au "
+             "facteur 1 s'estompe avec la demi-vie ; une banque moyenne rejoue la crise telle quelle, et c'est elle que montre le tableau, "
+             "`replay_base=\"segment\"`) : cette correction leve la limite « rejeu independant de la prevision » (crise financiere, "
+             "perte de la tranche, banque moyenne -> la banque : " + " ; ".join(
+                 f"{SHORT[k].split('. ')[1]} {_pct(_gfc(old), 0)} -> {_pct(_gfc(new), 0)} (facteur {_fr(_rr(new), 2)})"
+                 for k, (old, new) in gfc.items()) + ").")
     L += replay_table(f)
     L.append(f"- **Caisses d'epargne et crise financiere : pertes de tranche de {_pct(min(r.replays[r.replays['scenario'].isin(['snl', 'gfc']) & ~r.replays['lead']]['tranche_loss'].min() for r in R.values()), 0)} "
              f"a 100 %, TRI negatif dans {int((np.concatenate([r.replays[r.replays['scenario'].isin(['snl', 'gfc'])]['irr'].to_numpy() for r in R.values()]) < 0).sum())} "

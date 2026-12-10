@@ -86,10 +86,11 @@ HELP = {
     "result_view": "Choose which analysis of the priced deal to display.",
     "replay_lead": "Start each crisis replay one year before the worst year of the crisis instead of at its "
                    "first year.",
-    "replay_segment": "By default each crisis replay starts from this bank's own forecast: the segment's crisis "
-                      "multiples are applied to the pool's expected loss, so a bank twice as risky as its segment "
-                      "goes through a crisis twice as hard at first (the gap fades with the half-life). Tick to "
-                      "use the earlier replay instead: the segment's long-run loss, the same for every bank.",
+    "replay_segment": "By default each crisis replay is scaled to this bank's risk against its peers today: its "
+                      "forecast divided by the average forecast of banks of the same size group, loan type by loan "
+                      "type. An average bank replays the crisis as it happened; a bank twice as risky as its peers "
+                      "goes through it twice as hard at first (the gap fades with the half-life). Tick to replay the "
+                      "crisis as it happened, the same for every bank.",
     "price_deal": "Runs the Monte Carlo simulation with the inputs on the left. Identical inputs reuse the "
                   "previous result.",
     "add_comparison": "Keeps this deal's key figures in a side-by-side table for the current session.",
@@ -354,7 +355,7 @@ def render_charts(res):
                 subtitle="Annual coupon and full-term wipeout probability · %", height=300, source="Same deal and simulation count"))
             lead = st.checkbox("Replay from one year before the crisis peak", key="replay_lead",
                                help=HELP["replay_lead"])
-            segment = st.checkbox("Ignore the bank's own risk (segment long-run replay)", key="replay_segment",
+            segment = st.checkbox("Average bank (ignore this bank's risk against its peers)", key="replay_segment",
                                   help=HELP["replay_segment"])
             replays = analysis["replays_segment" if segment else "replays"]
             C.show(C.crisis_replay(res.tranche_by_year, replays, lead=lead))
@@ -362,8 +363,8 @@ def render_charts(res):
                 base = "× pool long-run loss of the segment, the same for every bank"
             else:
                 risk = float(replays["relative_risk"].iloc[0]) if len(replays) and "relative_risk" in replays else 1.0
-                base = (f"× pool expected loss, starting from the bank's own forecast ({risk:.2g}× the segment's "
-                        "long-run loss in year 1, fading with the half-life)")
+                base = (f"× pool long-run loss × the bank's risk against its peers today ({risk:.2g}× in year 1, "
+                        "fading with the half-life)")
             st.caption(f"Historical segment losses / long-run average {base}. Top 100 uses national history; "
                        "smaller banks use selected regions. Deterministic scenarios, not forecasts or probabilities.")
 
