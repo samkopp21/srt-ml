@@ -2,7 +2,7 @@
 
 ## Quick start (no key needed)
 
-- **Open the app:** <https://TO-BE-COMPLETED.streamlit.app> (link to be completed). Nothing to install, no
+- **Open the app:** <https://srt-ml.streamlit.app>. Nothing to install, no
   account, no key.
 - **It opens on the Welcome tab:** a short narrated video introduction (2 min 20; click the image, sound on),
   then a guided case study (about five minutes): two smaller banks offer the same first-loss SRT tranche and

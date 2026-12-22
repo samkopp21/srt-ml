@@ -7,7 +7,7 @@ Les chiffres sont calcules en direct avec les memes fonctions que le cas pratiqu
 l'onglet Welcome (app/lib/case_study.py : facts), donc identiques au dashboard pour les donnees du moment. La page est
 ecrite en HTML puis imprimee en PDF par Microsoft Edge (Playwright, outil temporaire comme pour les
 captures). Le script s'arrete si le PDF ne tient pas sur une page. A relancer apres un changement de
-paire ou une mise a jour des donnees, et une fois le lien de l'appli connu (--url).
+paire ou une mise a jour des donnees ; --url seulement si l'adresse de l'appli change.
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ from lib import case_study as CS  # noqa: E402
 from lib import data, pricing  # noqa: E402
 
 OUT = ROOT / "docs" / "case_study.pdf"
-PLACEHOLDER = "https://TO-BE-COMPLETED.streamlit.app (link to be completed)"
+APP_URL = "https://srt-ml.streamlit.app"
 EDGE = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"
 
 CSS = """
@@ -157,7 +157,7 @@ Locally: <code>uv sync</code>, then
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--url", default=PLACEHOLDER, help="link of the online app")
+    parser.add_argument("--url", default=APP_URL, help="link of the online app")
     args = parser.parse_args()
     f = CS.facts()
     broken = CS.story_holds(f)

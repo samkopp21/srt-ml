@@ -148,8 +148,9 @@ Le prof note 35 projets : il doit ouvrir l'appli sans compte ni invitation.
 2. Onglet **Sharing**, rubrique « Who can view this app » : choisir
    **This app is public and searchable**. **Save**.
 3. Verifier dans une fenetre de navigation privee (sans etre connecte) que le lien s'ouvre et que
-   **Price deal** marche. Recopier ce lien dans le README (section « Quick start », remplacer
-   `https://TO-BE-COMPLETED.streamlit.app`), puis `git add .`, `git commit -m "lien appli"`, `git push`.
+   **Price deal** marche. FAIT : appli publique a l'adresse <https://srt-ml.streamlit.app>, lien recopie
+   dans le README (« Quick start ») et dans `docs/case_study.pdf` (adresse par defaut de
+   `scripts/build_case_study_pdf.py`).
 
 ## 10. Le jour du rendu : depot GitHub public
 
