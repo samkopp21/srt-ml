@@ -2,14 +2,27 @@
 
 ## Quick start (no key needed)
 
-- **Online app:** <https://TO-BE-COMPLETED.streamlit.app> (link to be completed).
-- **Start with the Welcome tab** (the landing page): a two-minute narrated video introduction (click the
-  image to play it, sound on), then the guided case study (about five minutes): two smaller banks offer the
-  same first-loss SRT tranche and you can take only one. Six steps, each with a "Show me" button that opens
-  the right tab with every setting already filled in; a strip at the top of that tab brings you back. One-page
-  printable version: [`docs/case_study.pdf`](docs/case_study.pdf).
-- **Locally** (with [uv](https://docs.astral.sh/uv/) installed), in the project folder: `uv sync`, then `uv run python -m streamlit run app/main.py`.
-- The FRED API key is only needed to update the data (Update data button); every tab, the pricer included, runs on the shipped copy in `deploy/`.
+- **Open the app:** <https://TO-BE-COMPLETED.streamlit.app> (link to be completed). Nothing to install, no
+  account, no key.
+- **It opens on the Welcome tab:** a short narrated video introduction (2 min 20; click the image, sound on),
+  then a guided case study (about five minutes): two smaller banks offer the same first-loss SRT tranche and
+  you can take only one. Each of the six steps has a "Show me" button that opens the right tab with every
+  setting filled in; a strip at the top of that tab brings you back. One-page printable version:
+  [`docs/case_study.pdf`](docs/case_study.pdf).
+- **Then, tab by tab** (in the top bar):
+
+  | Tab | Where to look |
+  |---|---|
+  | Overview | loss rates today and the forecast for the next four quarters, history since 1985, map by state |
+  | SRT pricer | choose a bank, describe the pool and the tranche, click **Price deal**: fair coupon, GO / NO-GO, loss distribution, crisis replays |
+  | Bank explorer | one bank: its forecast, its risk rank, why (SHAP), its position against its peers |
+  | Model performance | out-of-sample results 2000-2025 and the early-warning test on bank failures |
+  | Features | the 52 inputs and which ones matter |
+  | Data and method | sources, publication lags, target, validation, limits |
+
+- **Locally** (with [uv](https://docs.astral.sh/uv/) installed), in the project folder: `uv sync`, then
+  `uv run python -m streamlit run app/main.py`. Every tab, the pricer included, runs on the shipped copy in
+  `deploy/`; a free FRED API key is only needed to download fresh data (Update data button).
 
 Individual project, Machine Learning course (emlyon business school, Prof. Coqueret), 2026.
 
@@ -106,10 +119,10 @@ case study `case_study.md`).
    **Update data** or run `uv run python scripts/update_all.py` (about 30 to 45 minutes the first time, the
    FDIC history is the longest part). The back-test results of brick 5 are not re-run by this step
    (several hours, see `docs/protocol_5.md`): a fresh copy keeps those shipped in `deploy/`.
-5. Tests: `uv run pytest`. In a fresh copy (no `data/raw/`, no `data/processed/`), about 210 tests of the
-   code, `deploy/` and `models/` run (about 1.5 minutes) and the 130 or so tests that read the full data are
-   skipped with the message "full data not available, run the update first". With the full local data
-   (step 4 and the back-tests): 368 tests, about 10 minutes.
+5. Tests: `uv run pytest`. In a fresh copy (no `data/raw/`, no `data/processed/`), the tests of the code,
+   `deploy/` and `models/` run and those that read the full data are skipped with the message "full data not
+   available, run the update first" (289 passed and 135 skipped, about 3 minutes, on 22 December 2026). With the full local data (step 4 and the back-tests):
+   all of them run (424 tests, about 10 minutes).
 
 ## Updating the data
 

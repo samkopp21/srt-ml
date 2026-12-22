@@ -3,7 +3,7 @@
 Lancer d'abord le serveur local, puis :
     uv run python -m streamlit run app/main.py --server.headless true --server.port 8519
     uv run --with playwright python scripts/capture_dashboard_dense.py --port 8519 --prefix dense_after
-Images : docs/figures/<prefix>_<onglet>_<mode>.png (fenetre 1920 x 1080, zoom 100 %) ; avec --full, la page
+Images : docs/figures/<prefix>_<onglet>_<mode>.png (onglet d'accueil : welcome, servi a /) (fenetre 1920 x 1080, zoom 100 %) ; avec --full, la page
 entiere en plus dans le dossier donne. --ghost : navigation dans UNE session (Bank explorer, puis les autres
 onglets par les liens du haut) et controle qu'aucun element de l'onglet precedent ne reste affiche (bug de la
 tuile « Next four quarters · production »). --fold : position (en px) du bas du premier graphique de chaque
@@ -21,7 +21,7 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 EDGE = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"
-PAGES = [("case_study", "Case study"), ("overview", "Overview"), ("bank_explorer", "Bank explorer"),
+PAGES = [("welcome", "Welcome"), ("overview", "Overview"), ("bank_explorer", "Bank explorer"),
          ("model_performance", "Model performance"), ("features", "Features"), ("srt_pricer", "SRT pricer"),
          ("data_method", "Data and method")]
 GHOST_TEXT = "Next four quarters · production"
@@ -42,7 +42,7 @@ def _ready(page, path: str, title: str) -> None:
     if path == "srt_pricer" and not page.locator(".js-plotly-plot").count():
         page.get_by_role("button", name="Price deal").click()
         _idle(page)
-    if path == "case_study":
+    if path == "welcome":                            # video, then the case study (no chart)
         page.get_by_text("Step 6", exact=False).first.wait_for(timeout=120_000)
     else:
         page.locator(".js-plotly-plot").first.wait_for(timeout=90_000)
@@ -79,7 +79,7 @@ def captures(browser, args) -> list:
             page = context.new_page()
             errors = []
             page.on("pageerror", lambda err, bucket=errors: bucket.append(str(err)))
-            url = "" if path == "case_study" else path          # the landing tab is served at /
+            url = "" if path == "welcome" else path          # the landing tab is served at /
             page.goto(f"http://localhost:{args.port}/{url}?theme={mode}", wait_until="domcontentloaded")
             _ready(page, path, title)
             page.evaluate("window.scrollTo(0, 0)")

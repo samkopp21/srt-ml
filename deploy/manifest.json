@@ -1,6 +1,6 @@
 {
- "built_at": "2026-12-08T19:31:17",
- "dashboard_built_at": "2026-12-08T19:30:38",
+ "built_at": "2026-12-22T14:07:21",
+ "dashboard_built_at": "2026-12-22T14:06:24",
  "fdic_latest_quarter": "2026Q3",
  "model_trained_at": "2026-12-08T19:26:54",
  "n_files": 29,
@@ -72,7 +72,7 @@
   },
   {
    "path": "data/dashboard/method_sources.parquet",
-   "bytes": 4063
+   "bytes": 3816
   },
   {
    "path": "data/dashboard/model_dollar_series.parquet",

@@ -1,5 +1,5 @@
 {
- "built_at": "2026-12-08T19:30:38",
+ "built_at": "2026-12-22T14:06:24",
  "fdic": {
   "updated_at": "2026-12-08T18:24:50+00:00",
   "latest_quarter": "2026Q3"
@@ -51,7 +51,7 @@
   "streamlit": "1.67.0",
   "plotly": "7.1.0"
  },
- "build_seconds": 39.5,
+ "build_seconds": 66.6,
  "source_fingerprint": [
   [
    "config/features.yaml",
@@ -65,8 +65,8 @@
   ],
   [
    "config/pricer.yaml",
-   1796748289198715900,
-   14275
+   1797944063784646300,
+   14975
   ],
   [
    "data/processed/agg_forecasts.parquet",

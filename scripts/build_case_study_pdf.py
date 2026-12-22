@@ -3,8 +3,8 @@
     uv run --with playwright python scripts/build_case_study_pdf.py
     uv run --with playwright python scripts/build_case_study_pdf.py --url https://mon-appli.streamlit.app
 
-Les chiffres sont calcules en direct avec les memes fonctions que l'onglet Case study
-(app/lib/case_study.py : facts), donc identiques au dashboard pour les donnees du moment. La page est
+Les chiffres sont calcules en direct avec les memes fonctions que le cas pratique de
+l'onglet Welcome (app/lib/case_study.py : facts), donc identiques au dashboard pour les donnees du moment. La page est
 ecrite en HTML puis imprimee en PDF par Microsoft Edge (Playwright, outil temporaire comme pour les
 captures). Le script s'arrete si le PDF ne tient pas sur une page. A relancer apres un changement de
 paire ou une mise a jour des donnees, et une fois le lien de l'appli connu (--url).
@@ -147,8 +147,9 @@ model settings (Gaussian one-factor Vasicek, 50,000 Monte Carlo paths).</div>
 <h2>Six steps in the app · each “Show me” button opens the right tab, already filled in</h2>
 <ol>{items}</ol>
 <div class="conclusion">{html.escape(CS.CONCLUSION)}</div>
-<div class="foot"><b>Open the app:</b> <a href="{html.escape(href)}">{link}</a> · the <b>Case study</b> tab is the
-landing page; nothing to type. Locally: <code>uv sync</code>, then
+<div class="foot"><b>Open the app:</b> <a href="{html.escape(href)}">{link}</a> · it opens on the <b>Welcome</b>
+tab: a short video introduction (2&nbsp;min&nbsp;20, sound on), then this case study; nothing to type, no key.
+Locally: <code>uv sync</code>, then
 <code>uv run python -m streamlit run app/main.py</code>.</div>
 <div class="small">{html.escape(CS.DISCLAIMER)}</div>
 </body></html>"""

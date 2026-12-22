@@ -49,8 +49,10 @@ git count-objects -vH
 
 - La 1re commande ne doit **rien** afficher (aucun de ces fichiers n'est suivi par Git).
 - La 2e doit afficher, pour chacun, la ligne de `.gitignore` qui l'exclut.
-- La 3e donne la taille de tout l'historique (« size » ou « size-pack ») : environ 22 Mo au 08/12/2026
-  (quelques Mo de plus a chaque mise a jour des donnees). Si c'est plus de 100 Mo, s'arreter et demander.
+- La 3e donne la taille de tout l'historique (« size » ou « size-pack ») : environ 58 Mo au 22/12/2026
+  (55 Mo une fois compresse pour l'envoi), dont 21 Mo pour la video `app/static/intro.mp4`, seul fichier
+  suivi de plus de 5 Mo ; quelques Mo de plus a chaque mise a jour des donnees, 21 Mo par nouvelle version
+  de la video. Si c'est plus de 100 Mo, s'arreter et demander.
 
 ## 3. Creer le depot GitHub PRIVE
 
@@ -91,12 +93,18 @@ git push -u origin master
 
 Pourquoi `app/requirements.txt` et pas a la racine : Streamlit cherche d'abord a cote du fichier principal
 (`app/main.py`), puis a la racine ; a la racine il trouverait `uv.lock`, qui passe avant un requirements.txt.
+A l'inverse, `.streamlit/config.toml` (theme sombre, `enableStaticServing = true` pour la video) et
+`packages.txt` restent A LA RACINE du depot : Streamlit lance l'appli depuis la racine et y lit ces fichiers.
+La video et son image d'accueil sont servies depuis `app/static/` (adresse relative `app/static/intro.mp4`).
 
 ## 6. Verifier l'appli en ligne
 
-- L'onglet **SRT pricer** s'ouvre avec Texas Bank (CERT 21074) ; cliquer **Price deal** : coupon juste
-  affiche en une ou deux secondes.
-- Dans la barre de gauche, **Update data** est grise ; en passant la souris dessus, une bulle explique
+- L'appli s'ouvre sur l'onglet **Welcome** : image d'accueil de la video, puis le cas pratique. Cliquer sur
+  l'image : la video (2 min 20) se lance avec le son. Un bouton « Show me » du cas pratique ouvre le bon
+  onglet, deja rempli.
+- **SRT pricer** : choisir EagleBank (taper 34742 dans « Bank »), cliquer **Price deal** : coupon juste
+  affiche en une ou deux secondes (15,38 % avec les reglages par defaut, donnees FDIC T3 2026).
+- La barre de gauche est fermee au demarrage (bouton >> en haut a gauche). Dedans, **Update data** est grise ; en passant la souris dessus, une bulle explique
   pourquoi.
 - **Bank explorer** : JPMorgan (CERT 628), historique depuis 1985 ; « Load local SHAP explanation »
   fonctionne.
@@ -164,10 +172,24 @@ commit de tout ce qui doit y etre (`git status` propre), puis :
 git archive --format=zip --prefix=srt-ml/ --output "$HOME\Desktop\srt-ml-code.zip" HEAD
 ```
 
-- Resultat : `srt-ml-code.zip` sur le Bureau, environ 20 Mo (dont 13 Mo de figures dans `docs/`), un
-  dossier `srt-ml/` a l'interieur.
+- Resultat : `srt-ml-code.zip` sur le Bureau, environ 47 Mo (dont 20 Mo pour la video d'introduction et
+  une quinzaine de Mo de figures dans `docs/`), un dossier `srt-ml/` a l'interieur.
 - Les fins de ligne des modeles ne sont pas modifiees (fichier `.gitattributes`) : sans lui, Git pour
   Windows les convertissait et LightGBM ne pouvait plus les lire (erreur « Model format error »).
 - Pour tester le zip comme le prof : le decompresser ailleurs, ouvrir un terminal dans `srt-ml/`, puis
   `uv sync` et `uv run python -m streamlit run app/main.py` (sans `.env` : tous les onglets marchent,
   seul **Update data** demande une cle FRED et explique comment l'obtenir).
+
+## 12. Controle de la copie propre (fait le 22/12/2026)
+
+Ce que voit Streamlit Community Cloud, refait sur ce PC : `git clone` du depot local dans un dossier
+temporaire (ni `.env`, ni donnees : `data/` ne contient que deux `.gitkeep`), environnement neuf installe
+avec `app/requirements.txt` SEUL (Python 3.12.10), appli lancee sans ecran avec `SRT_DASHBOARD_ONLINE=1`
+(meme comportement qu'heberge). Resultats : demarrage sans erreur ; ouverture sur **Welcome**, 7 onglets
+dans l'ordre ; `app/static/intro.mp4` repond 200 en `video/mp4` (21 220 533 octets, 206 pour une lecture
+par plages), `app/static/intro_poster.jpg` en `image/jpeg` ; video lisible (141 s, 1920 x 1080) ;
+EagleBank se price (coupon juste 15,38 %, comme dans le vrai dossier) ; **Update data** desactive ; aucune
+erreur JavaScript. Tests dans la copie (`uv sync --extra dev` puis `uv run pytest`) : 289 passes,
+135 sautes (« full data not available » et absence de `.env`), 0 echec, 3 minutes.
+Secrets : la cle FRED locale, `FRED_API_KEY=`, toute chaine de 32 caracteres hexadecimaux, `api_key`,
+`token`, `secret`, `password` ont ete cherches dans les 19 commits de l'historique : aucun secret.

@@ -1,6 +1,6 @@
 # Dashboard dense (10/12/2026, branche dashboard-dense)
 
-Objectif : style terminal, l'essentiel visible à l'ouverture en 1920 x 1080 (100 %), les explications à un clic. Rien n'est supprimé : réduit, regroupé ou replié. Aucun module des briques 2 à 6 modifié. Captures avant : docs/figures/dense_before_*_dark.png ; après : dense_after_*_{dark,light}.png (`scripts/capture_dashboard_dense.py`).
+Objectif : style terminal, l'essentiel visible à l'ouverture en 1920 x 1080 (100 %), les explications à un clic. Rien n'est supprimé : réduit, regroupé ou replié. Aucun module des briques 2 à 6 modifié. Captures avant : docs/figures/dense_before_*_dark.png ; après : dense_after_*_{dark,light}.png (`scripts/capture_dashboard_dense.py`). Les captures de l'ancien onglet Case study (dense_*_case_study_*) ont été supprimées le 22/12 (onglet remplacé par Welcome ; captures actuelles : rendu_*.png, `scripts/capture_rendu.py`).
 
 **Toutes les pages.** Grand titre et phrase de présentation retirés : le nom de l'onglet reste dans le bandeau fixe (collé sous la navigation), la phrase devient une bulle (?) à côté. Un menu « About this view » par page, dans le bandeau : notes de méthode, couverture, définitions, guides de lecture. Marges, espaces et titres de section divisés par deux ; tuiles KPI en bandeau compact (libellé + sous-libellé sur une ligne, texte complet au survol) ; graphiques de 300-360 px côte à côte ; sélecteurs sur une ligne au-dessus de leur graphique.
 

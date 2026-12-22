@@ -44,7 +44,8 @@ def test_tab_change_empties_the_page_slot(monkeypatch):
     assert len(calls) == 1                                     # same tab again: no emptying
     at.switch_page("app_pages/2_Bank_explorer.py").run()
     assert len(calls) == 2
-    at.checkbox(key="explorer_current").set_value(False).run()  # a widget change on the same tab
+    # a widget change on the same tab (enabled online too: "Latest-report banks only" is not)
+    at.selectbox(key="explorer_shap_target").set_value("re").run()
     assert len(calls) == 2
     for n, page in enumerate(["app_pages/4_Features.py", "app_pages/5_SRT_pricer.py"], start=3):
         at.switch_page(page).run()
